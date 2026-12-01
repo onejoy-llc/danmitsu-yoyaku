@@ -29,3 +29,15 @@ node server.js
 - このサイトで「確定」にした予約の時間は、取り込んだ後も × のままです。
 - ログイン情報は `data/estama.json` にだけ保存されます（GitHub には上がりません）。
 - Node.js 18 以上が必要です。
+
+## お店のパソコン用の配布 ZIP（Mac・Windows）
+
+Node.js を同梱した、ダブルクリックで起動できる ZIP を作れます。
+
+```bash
+launcher/build.sh   # → dist/danmitsu-yoyaku-mac.zip, dist/danmitsu-yoyaku-windows.zip
+```
+
+- 中に入るのは、その時点の `main`（コミット済みの内容）と Node.js 公式バイナリ（チェックサムを確認）です。
+- 起動・停止・自動起動のオン/オフ用のファイルと、お店向けの説明（README.txt）が入ります。中身は `launcher/` にあります。
+- 自動起動は、Mac はログイン項目（LaunchAgent）、Windows はスタートアップのショートカットで行います。
