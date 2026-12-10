@@ -12,6 +12,7 @@
   --leaf: #3d7a4c;
   --stop: #a2493a;
   --sat: #3c6a9b;
+  --new: #d23f6e;   /* 新人マークの色 */
   --sun: #b0503f;
   --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
@@ -127,7 +128,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .row__name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .row__name b { font-family: var(--mincho); font-size: 19px; font-weight: 600; letter-spacing: .06em; }
 .row__name span { font-size: 12px; color: var(--ink-2); }
-.tag-new { font-size: 9px; font-weight: 700; letter-spacing: .12em; color: var(--honey-deep); border: 1px solid var(--honey); border-radius: 3px; padding: 0 5px; line-height: 15px; transform: translateY(-2px); }
+.tag-new { font-size: 9.5px; font-weight: 800; letter-spacing: .12em; color: #fff; background: var(--new); border-radius: 3px; padding: 0 6px; line-height: 16px; transform: translateY(-2px); }
 .row__time { margin-top: 6px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 .row__time small { display: block; font-size: 10px; font-weight: 500; color: var(--ink-3); letter-spacing: .1em; }
 .row__state { margin-top: 6px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
@@ -146,7 +147,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .cell { text-align: left; }
 .cell__img { aspect-ratio: 2 / 3; border-radius: 7px; overflow: hidden; background: #efeae0; position: relative; }
 .cell__img img { width: 100%; height: 100%; object-fit: cover; }
-.cell__img .tag-new { position: absolute; left: 6px; top: 8px; background: #fff; transform: none; }
+.cell__img .tag-new { position: absolute; left: 6px; top: 8px; transform: none; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.cell.is-new .cell__img { box-shadow: 0 0 0 2px var(--new); }
 .cell__name { margin-top: 7px; font-family: var(--mincho); font-size: 15px; font-weight: 600; letter-spacing: .05em; line-height: 1.3; }
 .cell__name span { font-family: var(--sans); font-size: 11px; font-weight: 400; color: var(--ink-2); margin-left: 4px; }
 .cell__next { font-size: 10.5px; color: var(--ink-3); line-height: 1.5; }
@@ -295,3 +297,9 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .row__img--free { display: flex; }
 .row__state { display: flex; }
 .cell { width: 100%; }
+
+/* 新人セラピストへのリンク */
+.newlink { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 14px; border: 1px solid var(--new); border-radius: 20px; color: var(--new); font-size: 13px; font-weight: 600; text-decoration: none; }
+.newlink .tag-new { transform: none; }
+.newlink b { font-size: 15px; }
+.newlink[hidden], .sec[hidden] { display: none; }

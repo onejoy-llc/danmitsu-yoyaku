@@ -93,7 +93,11 @@ function cleanData(d) {
     freeFrom: isTime(s.freeFrom) ? s.freeFrom : old.freeFrom, freeTo: isTime(s.freeTo) ? s.freeTo : old.freeTo,
     tel: str(s.tel, 15).replace(/\D/g, ''), pay: (s.pay || []).map((a) => str(a, 30)).filter(Boolean).slice(0, 8),
     lead: str(s.lead, 400), recruit: str(s.recruit, 80), hero: /^img\/[\w.-]+$/.test(s.hero) ? s.hero : old.hero,
-    freeNote: str(s.freeNote, 200), asOf: old.asOf
+    freeNote: str(s.freeNote, 200), asOf: old.asOf,
+    // ルーム：会社側で決めた番号・記号（1、2、3 や A、B、C）。お客様には表示しない
+    rooms: [...new Set((Array.isArray(s.rooms) ? s.rooms : []).map((r) => str(r, 10).trim()).filter(Boolean))].slice(0, 30),
+    shiftOrder: s.shiftOrder === 'list' ? 'list' : 'time',   // 出勤表の並び：出勤時間順 / セラピスト一覧の順
+    notice: str(s.notice, 1500)                               // 予約案内の定型文
   };
   const ids = {};
   const girls = d.girls.map((g) => {
@@ -339,13 +343,26 @@ async function api(req, res, url) {
     if (m === 'DELETE') { changed = unblock(d, r); list.splice(i, 1); }
     else {
       const b = await body(req, 2000);
-      if (!['new', 'confirmed', 'cancelled'].includes(b.status)) return send(res, 400, { error: '状態が正しくありません' });
-      if (r.status === 'confirmed' && b.status !== 'confirmed') changed = unblock(d, r);
-      if (r.status !== 'confirmed' && b.status === 'confirmed') {
-        changed = block(d, r);
-        if (r.girl_id && !shiftOf(d, r.girl_id, r.date)) note = 'この日の出勤が登録されていないため、空き枠は変更していません。';
+      if (b.room !== undefined) {                      // ルームの割り当て
+        const room = str(b.room, 10).trim();
+        if (room && !(d.shop.rooms || []).includes(room)) return send(res, 400, { error: 'そのルームは登録されていません' });
+        r.room = room;
+        if (room) {
+          const span = (x) => { let a = toMin(x.time); if (a < 6 * 60) a += 24 * 60; return [a, a + x.min]; };   // 深夜0〜6時は前日の続き
+          const [a1, a2] = span(r);
+          const hit = list.find((x) => x !== r && x.status !== 'cancelled' && x.room === room && x.date === r.date && (() => { const [b1, b2] = span(x); return a1 < b2 && b1 < a2; })());
+          if (hit) note = 'ルーム ' + room + ' は ' + hit.time + '〜 の ' + hit.name + ' 様の予約と時間が重なっています。';
+        }
       }
-      r.status = b.status;
+      if (b.status !== undefined) {
+        if (!['new', 'confirmed', 'cancelled'].includes(b.status)) return send(res, 400, { error: '状態が正しくありません' });
+        if (r.status === 'confirmed' && b.status !== 'confirmed') changed = unblock(d, r);
+        if (r.status !== 'confirmed' && b.status === 'confirmed') {
+          changed = block(d, r);
+          if (r.girl_id && !shiftOf(d, r.girl_id, r.date)) note = 'この日の出勤が登録されていないため、空き枠は変更していません。';
+        }
+        r.status = b.status;
+      }
     }
     if (changed) writeData(d);
     writeRes(list);

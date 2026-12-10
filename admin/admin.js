@@ -14,6 +14,10 @@
   var parse = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
   var jp = function (s) { var d = parse(s); return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
 
+  // 予約案内の定型文（店舗情報で変えられる）。{ } の部分は予約の内容に置き換わる
+  var DEFAULT_NOTICE = '{お名前} 様\n\nご予約ありがとうございます。{店名}です。\n下記の内容でご予約を承りました。\n\n日時：{日付} {時間}〜{終了}\nセラピスト：{セラピスト}\nコース：{コース}（{料金}円）\n\nご来店の際はお電話（{電話}）にてご連絡ください。\nご来店をお待ちしております。';
+  var NOTICE_KEYS = ['お名前', '店名', '日付', '時間', '終了', 'セラピスト', 'コース', '料金', 'ルーム', '電話'];
+
   var today = iso(new Date());
   var DATA = null, RES = [], EST = null;
   var ui = { tab: 'res', filter: 'new', date: today };
@@ -64,6 +68,7 @@
       var e = r.girl_id ? (demoData.days[r.date] || []).filter(function (x) { return x.id === r.girl_id; })[0] : null;
       var release = function () { if (e) e.booked = e.booked.filter(function (t) { return (r.blocked || []).indexOf(t) < 0; }); r.blocked = []; };
       if (method === 'DELETE') { release(); list = list.filter(function (x) { return x !== r; }); }
+      else if (body.room !== undefined) { r.room = body.room; }
       else {
         if (r.status === 'confirmed' && body.status !== 'confirmed') release();
         if (r.status !== 'confirmed' && body.status === 'confirmed' && e) {
@@ -134,6 +139,7 @@
       if (r.status !== 'confirmed') act += '<button type="button" class="btn btn--s" data-act="res-status" data-id="' + r.id + '" data-v="confirmed">確定する</button>';
       if (r.status !== 'cancelled') act += '<button type="button" class="btn btn--line btn--s" data-act="res-status" data-id="' + r.id + '" data-v="cancelled">キャンセルにする</button>';
       if (r.status !== 'new') act += '<button type="button" class="btn btn--line btn--s" data-act="res-status" data-id="' + r.id + '" data-v="new">新規に戻す</button>';
+      if (r.status !== 'cancelled') act += '<button type="button" class="btn btn--line btn--s" data-act="res-notice" data-id="' + r.id + '">案内文</button>';
       act += '<button type="button" class="btn btn--danger btn--s" data-act="res-del" data-id="' + r.id + '">削除</button>';
       return '<article class="card rv is-' + r.status + '"><div class="rv__top"><p class="rv__when num">' + jp(r.date) + ' ' + esc(r.time) + '～' + hm(toMin(r.time) + r.min) +
         '<small>受付 ' + (c.getMonth() + 1) + '/' + c.getDate() + ' ' + c.getHours() + ':' + pad(c.getMinutes()) + '</small></p><span class="st st--' + r.status + '">' + ST[r.status] + '</span></div>' +
@@ -141,8 +147,28 @@
         '<dt>コース</dt><dd class="num">' + esc(r.course) + '　' + r.min + '分　￥' + yen(r.price) + '</dd>' +
         '<dt>お名前</dt><dd>' + esc(r.name) + '</dd>' +
         '<dt>電話番号</dt><dd class="num"><a href="tel:' + esc(r.tel) + '">' + esc(r.tel) + '</a></dd>' +
-        (r.biko ? '<dt>備考</dt><dd>' + esc(r.biko) + '</dd>' : '') + '</dl><div class="rv__act">' + act + '</div></article>';
+        (r.biko ? '<dt>備考</dt><dd>' + esc(r.biko) + '</dd>' : '') + roomHtml(r) + '</dl><div class="rv__act">' + act + '</div></article>';
     }).join('');
+  }
+
+  // ルームの割り当て（店舗情報でルームを登録したときだけ出す）
+  function roomHtml(r) {
+    var rooms = DATA.shop.rooms || [];
+    if (!rooms.length && !r.room) return '';
+    var opts = [''].concat(rooms);
+    if (r.room && rooms.indexOf(r.room) < 0) opts.push(r.room);
+    return '<dt>ルーム</dt><dd><select class="room" data-room="' + r.id + '" aria-label="ルーム">' + opts.map(function (x) {
+      return '<option value="' + esc(x) + '"' + ((r.room || '') === x ? ' selected' : '') + '>' + (x ? esc(x) : '未定') + '</option>';
+    }).join('') + '</select></dd>';
+  }
+  // 出勤表の並び（予約サイトと同じ）
+  function sortShifts(list) {
+    list = list.slice();
+    if (DATA.shop.shiftOrder === 'list') {
+      var rank = {}; DATA.girls.forEach(function (g, i) { rank[g.id] = i; });
+      list.sort(function (a, b) { return rank[a.id] - rank[b.id]; });
+    }
+    return list;
   }
 
   function viewShift() {
@@ -153,8 +179,9 @@
       return '<button type="button" class="day" data-act="date" data-v="' + s + '" aria-pressed="' + (s === ui.date) + '"><span>' + WD[d.getDay()] + '</span><b class="num">' + d.getDate() + '</b><em>' + (n ? n + '名' : '') + '</em></button>';
     }).join('') + '<input type="date" id="dateAny" value="' + ui.date + '" aria-label="ほかの日付"></div>';
 
-    var list = DATA.days[ui.date] || [];
+    var list = sortShifts(DATA.days[ui.date] || []);
     if (!list.length) h += '<p class="empty">この日の出勤はまだ登録されていません。</p>';
+    else h += '<p class="lead">並び：' + (DATA.shop.shiftOrder === 'list' ? 'セラピスト一覧の順' : '出勤時間順') + '（「セラピスト」タブで変えられます）</p>';
     h += list.map(function (e) {
       var g = girl(e.id);
       if (g.estama) {   // エステ魂から取り込んだ出勤：ここでは変えられない（次の取り込みで上書きされるため）
@@ -183,13 +210,21 @@
   }
 
   function viewGirl() {
+    var ord = DATA.shop.shiftOrder === 'list' ? 'list' : 'time', last = DATA.girls.length - 1;
+    var news = DATA.girls.filter(function (g) { return g.new; }).length;
     return '<div class="h"><h1>セラピスト</h1><button type="button" class="btn btn--s" data-act="girl-edit" data-id="0">新しく追加</button></div>' +
-      '<p class="lead">在籍 ' + DATA.girls.length + '名。名前を押すと編集できます。</p>' +
-      DATA.girls.map(function (g) {
+      '<p class="lead">在籍 ' + DATA.girls.length + '名' + (news ? '（うち新人 ' + news + '名）' : '') + '。▲▼で並び順を変えられます。予約サイトの「在籍セラピスト」はこの順に並びます。</p>' +
+      '<div class="ordbox"><p>予約サイトの出勤表の並び</p><div class="seg seg--in">' +
+      [['time', '出勤時間順'], ['list', 'この一覧の順']].map(function (o) {
+        return '<button type="button" data-act="shift-order" data-v="' + o[0] + '" aria-pressed="' + (ord === o[0]) + '">' + o[1] + '</button>';
+      }).join('') + '</div></div>' +
+      DATA.girls.map(function (g, i) {
         var next = Object.keys(DATA.days).sort().filter(function (s) { return s >= today && DATA.days[s].some(function (e) { return e.id === g.id; }); })[0];
         return '<article class="card gl"><img class="gl__img" src="../' + esc(g.img) + '" alt="" loading="lazy"><div><p class="gl__name">' + (g.estama ? '<span class="tag tag--est">エステ魂</span>' : '') + (g.new ? '<span class="tag">NEW</span>' : '') + esc(g.name) + '</p>' +
           '<p class="gl__sub">' + (g.age ? g.age + '歳　' : '年齢未登録　') + (next ? '次回 ' + jp(next) : '出勤予定なし') + '</p></div>' +
-          '<button type="button" class="btn btn--line btn--s" data-act="girl-edit" data-id="' + g.id + '">編集</button></article>';
+          '<div class="gl__act"><div class="mv"><button type="button" data-act="girl-up" data-id="' + g.id + '" aria-label="上へ"' + (i ? '' : ' disabled') + '>▲</button>' +
+          '<button type="button" data-act="girl-down" data-id="' + g.id + '" aria-label="下へ"' + (i < last ? '' : ' disabled') + '>▼</button></div>' +
+          '<button type="button" class="btn btn--line btn--s" data-act="girl-edit" data-id="' + g.id + '">編集</button></div></article>';
       }).join('');
   }
 
@@ -226,6 +261,8 @@
       '<h2>フリー（指名なし）</h2>' + field('freeHours', '表示する受付時間', s.freeHours) +
       '<div class="two">' + field('freeFrom', '選べる時間：開始', s.freeFrom, { hint: '例 10:00' }) + field('freeTo', '選べる時間：終了', s.freeTo, { hint: '翌6時は 30:00 と書きます' }) + '</div>' +
       field('freeNote', 'フリーの説明文', s.freeNote, { type: 'textarea' }) +
+      '<h2>ルーム</h2>' + field('rooms', 'ルームの番号・記号', (s.rooms || []).join('\n'), { type: 'textarea', hint: '1行に1つ。例：1、2、3 や A、B、C。部屋番号や住所ではなく、お店で決めた呼び方にしてください。予約ごとに管理画面で割り当てられます（お客様には表示されません）' }) +
+      '<h2>予約案内の定型文</h2>' + field('notice', '案内文', s.notice || DEFAULT_NOTICE, { type: 'textarea', hint: '予約の「案内文」ボタンで、この文に予約内容を入れた文章が出ます。送る前に内容を確認・修正できます。使える言葉：' + NOTICE_KEYS.map(function (k) { return '{' + k + '}'; }).join(' ') }) +
       '<button type="submit" class="btn" style="height:48px;width:100%">店舗情報を保存する</button></form>';
   }
 
@@ -305,7 +342,8 @@
     var photo = null;
     openDlg(id ? 'セラピストを編集' : 'セラピストを追加',
       '<div class="f f--photo"><img id="gPrev" src="' + (g.img ? '../' + esc(g.img) : '') + '" alt=""><div><span class="l" style="display:block;font-size:12.5px;font-weight:600;margin-bottom:5px">写真</span><input type="file" id="gFile" accept="image/jpeg,image/png,image/webp"></div></div>' +
-      field('name', '名前', g.name) + field('age', '年齢', g.age, { type: 'number' }) + field('new', 'NEW（新人）マークを付ける', g.new, { type: 'checkbox' }), {
+      field('name', '名前', g.name) + field('age', '年齢', g.age, { type: 'number' }) + field('new', 'NEW（新人）マークを付ける', g.new, { type: 'checkbox' }) +
+      '<p class="lead" style="margin:-4px 0 0">NEW を付けると、予約サイトの「新人セラピスト」一覧にも出ます。' + (g.estama ? 'エステ魂で新人のままでも、ここで外せば予約サイトからは消えます（取り込みで付け直されることはありません）。' : '') + '</p>', {
         save: function (fd) {
           var name = String(fd.get('name')).trim(), age = Number(fd.get('age'));
           if (!name) throw new Error('名前を入力してください');
@@ -315,6 +353,7 @@
           var up = photo ? api('POST', '/api/photo', { id: newId, data: photo }) : Promise.resolve({ img: g.img });
           return up.then(function (r) {
             var rec = { id: newId, name: name, age: age, new: fd.get('new') === 'on', img: r.img };
+            if (g.estama) rec.estama = g.estama;   // エステ魂とのつながりを残す
             if (id) DATA.girls[DATA.girls.indexOf(g)] = rec; else DATA.girls.push(rec);
             return save(id ? '保存しました' : name + ' さんを追加しました');
           });
@@ -374,6 +413,29 @@
     });
   }
 
+  // 予約案内：定型文に予約内容を入れて表示。送る前に人が確認して、コピーかSMSで送る（自動では送らない）
+  function noticeText(r) {
+    var s = DATA.shop, end = hm(toMin(r.time) + r.min);
+    var v = { 'お名前': r.name, '店名': fullName(s), '日付': jp(r.date), '時間': r.time, '終了': end, 'セラピスト': r.girl,
+      'コース': r.course, '料金': yen(r.price), 'ルーム': r.room || '未定', '電話': s.tel };
+    return (s.notice || DEFAULT_NOTICE).replace(/\{([^{}]+)\}/g, function (m, k) { return v.hasOwnProperty(k) ? v[k] : m; });
+  }
+  function noticeDlg(r) {
+    if (!r) return;
+    openDlg(r.name + ' 様への案内文',
+      '<p class="lead" style="margin:0 0 10px">内容を確認して、必要なら書き直してから送ってください。自動では送信されません。</p>' +
+      '<textarea id="noticeText" class="notice-ta">' + esc(noticeText(r)) + '</textarea>' +
+      '<div class="notice-act"><button type="button" class="btn btn--line btn--s" data-act="notice-sms" data-tel="' + esc(r.tel) + '">SMS で開く（スマホ）</button>' +
+      '<a class="btn btn--line btn--s" href="tel:' + esc(r.tel) + '">電話する</a></div>' +
+      '<p class="note" style="margin-top:10px">送り先：' + esc(r.tel) + '　SMS はスマホで管理画面を開いたときに使えます。パソコンでは「コピーする」で文章をコピーして、普段の方法で送ってください。</p>',
+      { saveLabel: 'コピーする', save: function () {
+        var txt = $('noticeText').value;
+        var done = function () { toast('案内文をコピーしました'); };
+        if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(txt).then(done);
+        $('noticeText').select(); document.execCommand('copy'); done();
+      } });
+  }
+
   /* ---------- 操作 ---------- */
   $('tabs').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
@@ -391,6 +453,7 @@
     if (act === 'filter') { ui.filter = v; render(); }
     else if (act === 'date') { ui.date = v; render(); }
     else if (act === 'dlg-close') closeDlg();
+    else if (act === 'notice-sms') location.href = 'sms:' + b.dataset.tel + (/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?') + 'body=' + encodeURIComponent($('noticeText').value);
     else if (act === 'dlg-del') { Promise.resolve(dlgDel()).then(function (ok) { if (ok !== false) closeDlg(); }).catch(fail); }
     else if (act === 'girl-edit') editGirl(id);
     else if (act === 'est-sync') estSync();
@@ -399,6 +462,14 @@
       api('DELETE', '/api/estama').then(function (j) { EST = j; render(); toast('連携をやめました'); }).catch(fail);
     }
     else if (act === 'course-edit') editCourse(id);
+    else if (act === 'girl-up' || act === 'girl-down') {
+      var gi = DATA.girls.indexOf(girl(id)), to = gi + (act === 'girl-up' ? -1 : 1);
+      if (gi < 0 || to < 0 || to >= DATA.girls.length) return;
+      DATA.girls.splice(to, 0, DATA.girls.splice(gi, 1)[0]);
+      save('並び順を変えました');
+    }
+    else if (act === 'shift-order') { DATA.shop.shiftOrder = v; save(v === 'list' ? '出勤表をセラピスト一覧の順に並べます' : '出勤表を出勤時間順に並べます'); }
+    else if (act === 'res-notice') noticeDlg(RES.filter(function (x) { return x.id === b.dataset.id; })[0]);
     else if (act === 'slots') editSlots(id);
     else if (act === 'shift-del') {
       var g = girl(id);
@@ -429,6 +500,12 @@
 
   document.addEventListener('change', function (ev) {
     var t = ev.target;
+    if (t.dataset.room) {
+      api('PATCH', '/api/reservations/' + t.dataset.room, { room: t.value }).then(function (r) {
+        RES = r.reservations; render(); toast(r.note || (t.value ? 'ルーム ' + t.value + ' にしました' : 'ルームを未定にしました'), !!r.note);
+      }).catch(fail);
+      return;
+    }
     if (t.id === 'dateAny' && t.value) { ui.date = t.value; render(); return; }
     if (t.id === 'heroFile' && t.files[0]) {
       shrink(t.files[0]).then(function (d) { return api('POST', '/api/photo', { kind: 'shop', data: d }); })
@@ -464,9 +541,14 @@
     if (!/^\d{1,2}:\d{2}$/.test(ft) || !/^\d{1,2}:\d{2}$/.test(tt) || toMin(tt) <= toMin(ft)) return toast('フリーの選べる時間は 10:00 や 30:00 の形で、終了を開始より後にしてください', true);
     if (!/^0\d{9,10}$/.test(String(fd.get('tel')).trim())) return toast('電話番号をハイフンなしで入力してください', true);
     if (!String(fd.get('brand')).trim()) return toast('屋号を入力してください', true);
+    var rooms = lines('rooms').filter(function (x, i, a) { return a.indexOf(x) === i; });
+    if (rooms.some(function (x) { return x.length > 10; })) return toast('ルームの番号・記号は10文字以内にしてください', true);
     ['brand', 'kana', 'branch', 'en', 'lead', 'hours', 'tel', 'recruit', 'freeHours', 'freeNote'].forEach(function (k) { s[k] = String(fd.get(k)).trim(); });
     s.name = fullName(s);
     s.access = lines('access'); s.pay = lines('pay'); s.freeFrom = ft; s.freeTo = tt;
+    s.rooms = rooms;
+    var nt = String(fd.get('notice')).replace(/\r/g, '').trim();
+    s.notice = nt === DEFAULT_NOTICE ? '' : nt;
     save('店舗情報を保存しました');
   });
 

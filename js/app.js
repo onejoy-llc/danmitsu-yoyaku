@@ -37,7 +37,14 @@
   var freeGirl = { id: FREE, name: 'フリー', age: 0, img: '' };
 
   function nowMin() { var n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
-  function shiftsOn(date) { return D.days[date] || []; }
+  // 出勤表の並び：出勤時間順（標準）か、管理画面のセラピスト一覧の順
+  var girlRank = {};
+  D.girls.forEach(function (g, i) { girlRank[g.id] = i; });
+  function shiftsOn(date) {
+    var list = (D.days[date] || []).slice();
+    if (S.shiftOrder === 'list') list.sort(function (a, b) { return (girlRank[a.id] || 0) - (girlRank[b.id] || 0); });
+    return list;
+  }
   function shiftOf(id, date) {
     if (id === FREE) return { id: FREE, from: S.freeFrom, to: S.freeTo, full: false, booked: [] };
     return shiftsOn(date).filter(function (e) { return e.id === id; })[0] || null;
@@ -132,13 +139,21 @@
     $('workList').innerHTML = html;
 
     var working = {}; list.forEach(function (e) { working[e.id] = 1; });
-    $('restList').innerHTML = D.girls.filter(function (g) { return !working[g.id]; }).map(function (g) {
-      var n = nextShift(g.id);
-      return '<button type="button" class="cell" data-girl="' + g.id + '">' +
-        '<span class="cell__img"><img src="' + g.img + '" alt="" loading="lazy" width="266" height="400">' + (g.new ? '<span class="tag-new">NEW</span>' : '') + '</span>' +
-        '<span class="cell__name">' + esc(g.name) + (g.age ? '<span>' + g.age + '歳</span>' : '') + '</span>' +
-        '<span class="cell__next' + (n ? ' is-set' : '') + '">' + (n ? '次回 ' + md(n) : '出勤予定 未定') + '</span></button>';
-    }).join('');
+    $('restList').innerHTML = D.girls.filter(function (g) { return !working[g.id]; }).map(cellHtml).join('');
+  }
+  function cellHtml(g) {
+    var n = nextShift(g.id);
+    return '<button type="button" class="cell' + (g.new ? ' is-new' : '') + '" data-girl="' + g.id + '">' +
+      '<span class="cell__img"><img src="' + g.img + '" alt="" loading="lazy" width="266" height="400">' + (g.new ? '<span class="tag-new">NEW</span>' : '') + '</span>' +
+      '<span class="cell__name">' + esc(g.name) + (g.age ? '<span>' + g.age + '歳</span>' : '') + '</span>' +
+      '<span class="cell__next' + (n ? ' is-set' : '') + '">' + (n ? '次回 ' + md(n) : '出勤予定 未定') + '</span></button>';
+  }
+  // 新人セラピスト一覧（NEW マークの人だけ。出勤中かどうかに関係なく並べる）
+  function renderNew() {
+    var news = D.girls.filter(function (g) { return g.new; });
+    $('newSec').hidden = $('newLink').hidden = !news.length;
+    $('newCount').textContent = news.length;
+    $('newList').innerHTML = news.map(cellHtml).join('');
   }
 
   $('days').addEventListener('click', function (ev) {
@@ -416,4 +431,5 @@
 
   renderDays();
   renderList();
+  renderNew();
 })();
