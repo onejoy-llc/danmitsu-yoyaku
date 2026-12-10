@@ -106,7 +106,7 @@ img { display: block; }
 /* フォーム */
 .f { margin-bottom: 14px; }
 .f > label, .f > span.l { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; }
-.f input[type="text"], .f input[type="number"], .f input[type="tel"], .f input[type="time"], .f input[type="email"], .f input[type="password"], .f textarea {
+.f input[type="text"], .f input[type="number"], .f input[type="tel"], .f input[type="time"], .f input[type="email"], .f input[type="password"], .f input[type="date"], .f textarea {
   width: 100%; padding: 11px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); font-size: 16px; -webkit-appearance: none; appearance: none; }
 .f textarea { min-height: 84px; resize: vertical; line-height: 1.6; }
 .f input:focus, .f textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(200,137,10,.18); }
@@ -180,7 +180,7 @@ input[type="file"] { max-width: 100%; font-size: 13px; }
 .mv { display: flex; flex-direction: column; gap: 2px; }
 .mv button { width: 30px; height: 22px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--card); font-size: 10px; color: var(--ink-2); }
 .mv button:disabled { opacity: .3; }
-.gl .tag { color: #fff; background: #d23f6e; border-color: #d23f6e; }
+.gl .tag { color: #fff; background: #d6302b; border-color: #d6302b; }
 .gl .tag--est { color: #8a5a9e; background: transparent; border-color: #c9a6d6; }
 
 /* ルーム */
@@ -189,3 +189,29 @@ select.room { height: 34px; min-width: 96px; padding: 0 10px; border: 1px solid 
 /* 予約案内 */
 .notice-ta { width: 100%; min-height: 260px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 9px; font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; }
 .notice-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* 来店回数 */
+.visit { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: #efebe4; color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: 1px; }
+.visit--first { background: var(--honey-wash); color: var(--honey-deep); }
+
+/* セラピストの設定のまとめ */
+.gl__note { margin-top: 2px; font-size: 11.5px; color: var(--honey-deep); line-height: 1.5; }
+.dh { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.f select, .bed select { width: 100%; height: 44px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); font-size: 15px; color: var(--ink); }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+/* 休憩 */
+.brk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.brk__i { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; height: 30px; border-radius: 15px; background: var(--stop-wash); color: var(--stop); font-size: 12.5px; font-weight: 600; }
+.brk__i button { width: 22px; height: 22px; border-radius: 11px; color: var(--stop); font-size: 14px; }
+
+/* バッジ */
+.badge { display: inline-block; font-size: 11px; font-weight: 700; line-height: 20px; padding: 0 8px; border-radius: 10px; color: #fff; white-space: nowrap; }
+.badge--gold { background: linear-gradient(135deg, #d9a521, #b07d0a); }
+.badge--red { background: #c8322d; }
+.badge--blue { background: #2f6fb0; }
+.bdg { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.bdg__i { display: inline-flex; align-items: center; gap: 6px; font-weight: 400 !important; }
+.bed { display: grid; gap: 8px; margin-bottom: 12px; }
+.bed__r { display: grid; grid-template-columns: 1fr 84px; gap: 8px; }
+.bed__r input { height: 44px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 9px; font-size: 15px; background: var(--card); }

@@ -33,7 +33,19 @@
   for (var i = 0; i < DAYS_AHEAD; i++) { var t = parse(today); t.setDate(t.getDate() + i); dates.push(iso(t)); }
 
   var girlById = {};
-  D.girls.forEach(function (g) { girlById[g.id] = g; });
+  D.girls.forEach(function (g) {
+    girlById[g.id] = g;
+    if (g.new && g.newUntil && g.newUntil < iso(new Date())) g.new = false;   // NEW の期限を過ぎたら外す
+  });
+  // バッジ：お店で決めたもの + ネット予約件数（金・赤・青）
+  var badgeColor = {}; (S.badges || []).forEach(function (b) { badgeColor[b.name] = b.color; });
+  var TIER = { 3: ['gold', 'ネット予約 金'], 2: ['red', 'ネット予約 赤'], 1: ['blue', 'ネット予約 青'] };
+  function badgesHtml(g) {
+    var h = '';
+    if (g.tier && TIER[g.tier]) h += '<span class="badge badge--' + TIER[g.tier][0] + '" title="直近30日のネット予約件数">★ ' + TIER[g.tier][1].replace('ネット予約 ', '') + '</span>';
+    (g.badges || []).forEach(function (b) { if (badgeColor[b]) h += '<span class="badge badge--' + badgeColor[b] + '">' + esc(b) + '</span>'; });
+    return h ? '<span class="badges">' + h + '</span>' : '';
+  }
   var freeGirl = { id: FREE, name: 'フリー', age: 0, img: '' };
 
   function nowMin() { var n = new Date(); return n.getHours() * 60 + n.getMinutes(); }
@@ -41,28 +53,48 @@
   var girlRank = {};
   D.girls.forEach(function (g, i) { girlRank[g.id] = i; });
   function shiftsOn(date) {
-    var list = (D.days[date] || []).slice();
-    if (S.shiftOrder === 'list') list.sort(function (a, b) { return (girlRank[a.id] || 0) - (girlRank[b.id] || 0); });
+    var list = (D.days[date] || []).slice(), rk = function (e) { return girlRank[e.id] || 0; };
+    if (S.shiftOrder === 'list') list.sort(function (a, b) { return rk(a) - rk(b); });
+    else list.sort(function (a, b) { return toMin(a.from) - toMin(b.from) || rk(a) - rk(b); });   // 同じ開始時刻は一覧の順
     return list;
   }
   function shiftOf(id, date) {
     if (id === FREE) return { id: FREE, from: S.freeFrom, to: S.freeTo, full: false, booked: [] };
     return shiftsOn(date).filter(function (e) { return e.id === id; })[0] || null;
   }
-  // 10分刻みの枠。ok=false は受付不可（予約済み・過ぎた時間・満員）
+  // 予約済み（10分のマス）と休憩を、分の区間にしたもの
+  function busy(e) {
+    return {
+      booked: (e.booked || []).map(function (t) { return [toMin(t), toMin(t) + 10]; }),
+      breaks: (e.breaks || []).map(function (b) { return [toMin(b.from), toMin(b.to)]; })
+    };
+  }
+  var hit = function (a, b, list) { return list.some(function (x) { return x[0] < b && x[1] > a; }); };
+  // 受けられるコース（セラピストごとの上限より長いコースは出さない）
+  function coursesFor(g) { return D.courses.filter(function (c) { return !g.maxMin || c.min <= g.maxMin; }); }
+  // 10分刻みの枠。ok=false は受付不可（予約済み・休憩・インターバル・過ぎた時間・満員・どのコースも収まらない）
   function slotsOf(id, date) {
     var e = shiftOf(id, date); if (!e) return [];
     var a = Math.ceil(toMin(e.from) / 10) * 10, b = toMin(e.to), out = [];
-    var past = date === today ? nowMin() : -1;
+    var past = date === today ? nowMin() : -1, g = girlById[id] || freeGirl, cs = coursesFor(g);
     for (var m = a; m < b; m += 10) {
-      out.push({ m: m, ok: !e.full && m > past && (e.booked || []).indexOf(hm(m)) < 0 });
+      out.push({ m: m, ok: !e.full && m > past && (id === FREE || cs.some(function (c) { return fits(g, e, m, c.min); })) });
     }
     return out;
+  }
+  // server.js の bookable() と同じ決まり
+  function fits(g, e, start, min) {
+    if (g.maxMin && min > g.maxMin) return false;
+    if (start < toMin(e.from) || start + min > toMin(e.to)) return false;
+    var x = busy(e), iv = g.interval || 0, end = start + min;
+    if (hit(start, end, x.booked) || hit(start, end, x.breaks)) return false;
+    if (iv && (hit(start - iv, start, x.booked) || hit(end, Math.min(end + iv, toMin(e.to)), x.booked))) return false;
+    return true;
   }
   function hasOpen(id, date) { return slotsOf(id, date).some(function (s) { return s.ok; }); }
   function courseOpen(c, id, date, start) {
     if (id === FREE) return true;
-    var e = shiftOf(id, date); return !!e && start + c.min <= toMin(e.to);
+    var e = shiftOf(id, date); return !!e && fits(girlById[id], e, start, c.min);
   }
   function nextShift(id) {
     for (var i = 0; i < dates.length; i++) { if (shiftOf(id, dates[i]) && hasOpen(id, dates[i])) return dates[i]; }
@@ -114,7 +146,7 @@
   var chev = '<svg class="row__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
   var freeThumb = '<span class="row__img row__img--free"><b>フリー</b><i>指名なし</i></span>';
   function nameHtml(g) {
-    return (g.new ? '<span class="tag-new">NEW</span>' : '') + '<b>' + esc(g.name) + '</b>' + (g.age ? '<span>' + g.age + '歳</span>' : '');
+    return (g.new ? '<span class="tag-new">NEW</span>' : '') + '<b>' + esc(g.name) + '</b>' + (g.age ? '<span>' + g.age + '歳</span>' : '') + badgesHtml(g);
   }
 
   function renderList() {
@@ -145,7 +177,7 @@
     var n = nextShift(g.id);
     return '<button type="button" class="cell' + (g.new ? ' is-new' : '') + '" data-girl="' + g.id + '">' +
       '<span class="cell__img"><img src="' + g.img + '" alt="" loading="lazy" width="266" height="400">' + (g.new ? '<span class="tag-new">NEW</span>' : '') + '</span>' +
-      '<span class="cell__name">' + esc(g.name) + (g.age ? '<span>' + g.age + '歳</span>' : '') + '</span>' +
+      '<span class="cell__name">' + esc(g.name) + (g.age ? '<span>' + g.age + '歳</span>' : '') + '</span>' + badgesHtml(g) +
       '<span class="cell__next' + (n ? ' is-set' : '') + '">' + (n ? '次回 ' + md(n) : '出勤予定 未定') + '</span></button>';
   }
   // 新人セラピスト一覧（NEW マークの人だけ。出勤中かどうかに関係なく並べる）
@@ -269,11 +301,13 @@
     if (bk.time != null) {
       var c0 = course();
       h += '<section class="step" id="stepCourse">' + stepHead('03', 'コース', c0 ? c0.name : '');
-      h += '<div class="courses">' + D.courses.map(function (c) {
+      h += '<div class="courses">' + (g.id === FREE ? D.courses : coursesFor(g)).map(function (c) {
         var ok = courseOpen(c, g.id, bk.date, bk.time), awa = c.name.indexOf('泡') === 0;
+        var e = g.id === FREE ? null : shiftOf(g.id, bk.date);
+        var why = ok ? '' : e && bk.time + c.min > toMin(e.to) ? '出勤時間内に収まりません' : 'この時間からは空きがありません';
         return '<button type="button" class="course" data-course="' + c.id + '" aria-pressed="' + (c.id === bk.course) + '"' + (ok ? '' : ' disabled') + '>' +
           '<span class="course__r"></span><span class="course__n">' + c.min + '分' + (awa ? '<em>泡洗体付き</em>' : '') +
-          '<span class="course__e">' + (ok ? hmLong(bk.time) + ' ～ ' + hmLong(bk.time + c.min) : '出勤時間内に収まりません') + '</span></span>' +
+          '<span class="course__e">' + (ok ? hmLong(bk.time) + ' ～ ' + hmLong(bk.time + c.min) : why) + '</span></span>' +
           '<span class="course__p">' + yen(c.price) + '<small>円</small></span></button>';
       }).join('') + '</div>';
       h += '<ul class="notes"><li>ご指名の場合1,000円追加になります。</li><li>泡コースは、通常コースにもっちり泡洗体がセットになったコースです。</li></ul></section>';

@@ -12,7 +12,7 @@
   --leaf: #3d7a4c;
   --stop: #a2493a;
   --sat: #3c6a9b;
-  --new: #d23f6e;   /* 新人マークの色 */
+  --new: #d6302b;   /* 新人マークの色（赤） */
   --sun: #b0503f;
   --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
@@ -303,3 +303,11 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .newlink .tag-new { transform: none; }
 .newlink b { font-size: 15px; }
 .newlink[hidden], .sec[hidden] { display: none; }
+
+/* バッジ */
+.badges { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 2px; }
+.cell .badges { display: flex; margin: 3px 0 1px; }
+.badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 17px; padding: 0 6px; border-radius: 9px; color: #fff; white-space: nowrap; }
+.badge--gold { background: linear-gradient(135deg, #d9a521, #b07d0a); }
+.badge--red { background: #c8322d; }
+.badge--blue { background: #2f6fb0; }

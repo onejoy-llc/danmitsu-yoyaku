@@ -31,7 +31,24 @@ function writeAtomic(file, text) {
   fs.writeFileSync(tmp, text);
   fs.renameSync(tmp, file);
 }
+// ネット予約件数のバッジ（金・赤・青）：直近30日に予約サイトで受け付けて確定した件数で決める（取消・手動予約は数えない）
+function applyTiers(d) {
+  const s = d.shop, on = !!s.tierOn;
+  const now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+  const iso = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const lo = iso(from), hi = iso(now), count = {};
+  if (on) readRes().forEach((r) => {   // 予約サイトで受け付けた日（createdAt）が直近30日のもの
+    const at = iso(new Date(r.createdAt));
+    if (r.status === 'confirmed' && r.source !== 'manual' && r.girl_id && at >= lo && at <= hi) count[r.girl_id] = (count[r.girl_id] || 0) + 1;
+  });
+  d.girls.forEach((g) => {
+    const n = count[g.id] || 0;
+    const t = !on ? 0 : n >= (s.tierGold || Infinity) ? 3 : n >= (s.tierRed || Infinity) ? 2 : n >= (s.tierBlue || Infinity) ? 1 : 0;
+    if (t) g.tier = t; else delete g.tier;
+  });
+}
 function writeData(d) {
+  applyTiers(d);
   const now = new Date(), p = (n) => String(n).padStart(2, '0');
   d.shop.asOf = now.getFullYear() + '-' + p(now.getMonth() + 1) + '-' + p(now.getDate()) + ' ' + p(now.getHours()) + ':' + p(now.getMinutes());
   writeAtomic(DATA_JS,
@@ -82,6 +99,26 @@ const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 const toMin = (hm) => { const p = hm.split(':'); return +p[0] * 60 + +p[1]; };
 const hm = (m) => Math.floor(m / 60) % 24 + ':' + String(m % 60).padStart(2, '0');
+const posInt = (v, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : dflt; };
+const cleanBreaks = (list) => (Array.isArray(list) ? list : []).filter((b) => b && isTime(b.from) && isTime(b.to) && toMin(b.to) > toMin(b.from))
+  .map((b) => ({ from: b.from, to: b.to })).sort((a, b) => toMin(a.from) - toMin(b.from)).slice(0, 10);
+
+// その時間に予約を入れられるか（予約サイトの js/app.js と同じ決まり）
+//   出勤時間内・満員でない・予約済み/休憩と重ならない・前後の予約とインターバルを空ける・コース上限
+function bookable(girl, e, start, min) {
+  if (!e) return 'この日の出勤が登録されていません';
+  if (e.full) return 'この日は満員です';
+  if (girl.maxMin && min > girl.maxMin) return girl.name + ' さんは ' + girl.maxMin + '分までのコースです';
+  if (start < toMin(e.from) || start + min > toMin(e.to)) return '出勤時間に収まりません';
+  const iv = girl.interval || 0, end = start + min;
+  const hit = (a, b, list) => list.some(([x, y]) => x < b && y > a);
+  const booked = (e.booked || []).map((t) => [toMin(t), toMin(t) + 10]);
+  const breaks = (e.breaks || []).map((b) => [toMin(b.from), toMin(b.to)]);
+  if (hit(start, end, booked)) return 'ほかの予約と重なっています';
+  if (hit(start, end, breaks)) return '休憩の時間と重なっています';
+  if (iv && (hit(start - iv, start, booked) || hit(end, Math.min(end + iv, toMin(e.to)), booked))) return '前後の予約との間に ' + iv + '分 のインターバルが必要です';
+  return '';
+}
 
 function cleanData(d) {
   if (!d || typeof d !== 'object' || !d.shop || !Array.isArray(d.girls) || !Array.isArray(d.courses) || !d.days) throw new Error('データの形が正しくありません');
@@ -97,8 +134,15 @@ function cleanData(d) {
     // ルーム：会社側で決めた番号・記号（1、2、3 や A、B、C）。お客様には表示しない
     rooms: [...new Set((Array.isArray(s.rooms) ? s.rooms : []).map((r) => str(r, 10).trim()).filter(Boolean))].slice(0, 30),
     shiftOrder: s.shiftOrder === 'list' ? 'list' : 'time',   // 出勤表の並び：出勤時間順 / セラピスト一覧の順
-    notice: str(s.notice, 1500)                               // 予約案内の定型文
+    notice: str(s.notice, 1500),                              // 予約案内の定型文（お客様向け）
+    noticeCast: str(s.noticeCast, 1500),                      // 予約案内の定型文（セラピスト向け）
+    // お店で決めるバッジ（例：人気No.1・本日オススメ）。色は 金・赤・青
+    badges: (Array.isArray(s.badges) ? s.badges : []).map((b) => ({ name: str(b && b.name, 12).trim(), color: ['gold', 'red', 'blue'].includes(b && b.color) ? b.color : 'gold' }))
+      .filter((b, i, a) => b.name && a.findIndex((x) => x.name === b.name) === i).slice(0, 10),
+    // ネット予約件数のバッジ（直近30日の確定件数がこの数以上で表示）
+    tierOn: !!s.tierOn, tierGold: posInt(s.tierGold, 999), tierRed: posInt(s.tierRed, 999), tierBlue: posInt(s.tierBlue, 999)
   };
+  const badgeNames = shop.badges.map((b) => b.name);
   const ids = {};
   const girls = d.girls.map((g) => {
     const id = Number(g.id);
@@ -107,6 +151,10 @@ function cleanData(d) {
     if (!str(g.name, 20).trim()) throw new Error('セラピストの名前が空です');
     const rec = { id, name: str(g.name, 20).trim(), age: Math.max(0, Math.min(99, Number(g.age) || 0)), new: !!g.new,
       img: /^img\/[\w.-]+$/.test(g.img) ? g.img : '' };
+    if (rec.new && isDate(g.newUntil)) rec.newUntil = g.newUntil;              // NEW を出す最終日（空ならずっと）
+    const mx = posInt(g.maxMin, 0); if (mx) rec.maxMin = mx;                   // 受けられるコースの上限（分）
+    const iv = Math.min(120, Math.round(posInt(g.interval, 0) / 5) * 5); if (iv) rec.interval = iv;   // 予約と予約の間（5分きざみ）
+    const bs = (Array.isArray(g.badges) ? g.badges : []).filter((b) => badgeNames.includes(b)); if (bs.length) rec.badges = [...new Set(bs)];
     if (Number.isInteger(Number(g.estama)) && Number(g.estama) > 0) rec.estama = Number(g.estama);   // エステ魂のセラピスト番号
     return rec;
   });
@@ -115,7 +163,11 @@ function cleanData(d) {
     if (!isDate(date) || !Array.isArray(d.days[date])) return;
     const seen = {};
     const list = d.days[date].filter((e) => ids[e.id] && !seen[e.id] && (seen[e.id] = 1) && isTime(e.from) && isTime(e.to) && toMin(e.to) > toMin(e.from))
-      .map((e) => ({ id: Number(e.id), from: e.from, to: e.to, full: !!e.full, booked: (e.booked || []).filter(isTime).sort((a, b) => toMin(a) - toMin(b)) }))
+      .map((e) => {
+        const rec = { id: Number(e.id), from: e.from, to: e.to, full: !!e.full, booked: (e.booked || []).filter(isTime).sort((a, b) => toMin(a) - toMin(b)) };
+        const br = cleanBreaks(e.breaks); if (br.length) rec.breaks = br;   // 休憩・中抜け
+        return rec;
+      })
       .sort((a, b) => toMin(a.from) - toMin(b.from));
     if (list.length) days[date] = list;
   });
@@ -204,8 +256,12 @@ async function syncEstama(reason) {
     let shifts = 0;
     Object.keys(r.days).forEach((date) => {
       const keep = (d.days[date] || []).filter((e) => !linked(e.id));
-      const got = r.days[date].map((x) => ({ id: idOf[x.castId], from: x.from, to: x.to, full: x.full, booked: x.booked.slice() }))
-        .filter((e) => e.id && !keep.some((k) => k.id === e.id));
+      const prev = {}; (d.days[date] || []).forEach((e) => { prev[e.id] = e; });
+      const got = r.days[date].map((x) => {
+        const e = { id: idOf[x.castId], from: x.from, to: x.to, full: x.full, booked: x.booked.slice() };
+        if (prev[e.id] && prev[e.id].breaks) e.breaks = prev[e.id].breaks;   // 管理画面で入れた休憩は残す
+        return e;
+      }).filter((e) => e.id && !keep.some((k) => k.id === e.id));
       shifts += got.length;
       const list = keep.concat(got).sort((a, b) => toMin(a.from) - toMin(b.from));
       if (list.length) d.days[date] = list; else delete d.days[date];
@@ -275,17 +331,13 @@ async function api(req, res, url) {
     if (!/^0\d{9,10}$/.test(tel)) return send(res, 400, { error: '電話番号をハイフンなしで入力して下さい' });
     if (!name) return send(res, 400, { error: 'お名前は入力必須です' });
     const start = toMin(b.time);
-    if (girlId) {
-      const e = shiftOf(d, girlId, b.date);
-      const taken = e && Array.from({ length: Math.ceil(course.min / 10) }, (_, i) => hm(start + i * 10)).some((t) => e.booked.includes(t));
-      if (!e || e.full || start < toMin(e.from) || start + course.min > toMin(e.to) || taken) {
-        return send(res, 409, { error: '申し訳ございません。選択された時間はすでに埋まっています。別の時間をお選びください。' });
-      }
+    if (girlId && bookable(girl, shiftOf(d, girlId, b.date), start, course.min)) {
+      return send(res, 409, { error: '申し訳ございません。選択された時間はすでに埋まっています。別の時間をお選びください。' });
     }
     const list = readRes();
     const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: new Date().toISOString(), status: 'new',
       girl_id: girlId, girl: girl.name, age: girl.age || 0, date: b.date, time: hm(start), course_id: course.id, course: course.name,
-      min: course.min, price: course.price, tel, name, biko: str(b.biko, 1000), blocked: [] };
+      min: course.min, price: course.price, tel, name, biko: str(b.biko, 1000), blocked: [], source: 'web' };
     list.push(r); writeRes(list);
     console.log('予約を受け付けました:', r.date, r.time, r.girl, r.course);
     return send(res, 200, { ok: true, id: r.id });
@@ -309,6 +361,31 @@ async function api(req, res, url) {
     return send(res, 200, { img: 'img/' + name });
   }
   if (p === '/api/reservations' && m === 'GET') return send(res, 200, readRes());
+
+  // 手動予約（電話で受けた予約など）：確定の状態で入れて、その時間を × にする
+  if (p === '/api/reservations' && m === 'POST') {
+    const b = await body(req, 20000), d = readData();
+    const girlId = Number(b.girl_id) || 0;
+    const girl = girlId ? d.girls.find((g) => g.id === girlId) : { id: 0, name: 'フリー', age: 0 };
+    const course = d.courses.find((c) => c.id === Number(b.course_id));
+    const tel = str(b.tel, 15).replace(/\D/g, ''), room = str(b.room, 10).trim();
+    if (!girl || !course || !isDate(b.date) || !isTime(b.time)) return send(res, 400, { error: 'セラピスト・日付・時間・コースを選んでください' });
+    if (tel && !/^0\d{9,10}$/.test(tel)) return send(res, 400, { error: '電話番号をハイフンなしで入力してください' });
+    if (room && !(d.shop.rooms || []).includes(room)) return send(res, 400, { error: 'そのルームは登録されていません' });
+    const start = toMin(b.time);
+    if (girlId && !b.force) {
+      const why = bookable(girl, shiftOf(d, girlId, b.date), start, course.min);
+      if (why) return send(res, 409, { error: why, canForce: true });
+    }
+    const list = readRes();
+    const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: new Date().toISOString(), status: 'confirmed',
+      girl_id: girlId, girl: girl.name, age: girl.age || 0, date: b.date, time: hm(start), course_id: course.id, course: course.name,
+      min: course.min, price: course.price, tel, name: str(b.name, 30).trim() || '電話予約', biko: str(b.biko, 1000), blocked: [], source: 'manual', room };
+    const changed = block(d, r);
+    list.push(r); writeRes(list);
+    if (changed) writeData(d);
+    return send(res, 200, { ok: true, reservations: list });
+  }
 
   // エステ魂の連携設定（パスワードは画面に返さない）
   if (p === '/api/estama' && m === 'GET') return send(res, 200, estStatus());
@@ -362,8 +439,10 @@ async function api(req, res, url) {
           if (r.girl_id && !shiftOf(d, r.girl_id, r.date)) note = 'この日の出勤が登録されていないため、空き枠は変更していません。';
         }
         r.status = b.status;
+        changed = true;   // バッジ（ネット予約件数）を数え直す
       }
     }
+    writeRes(list);   // 件数を数える前に予約の状態を保存
     if (changed) writeData(d);
     writeRes(list);
     return send(res, 200, { ok: true, note, reservations: list });
