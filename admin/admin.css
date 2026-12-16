@@ -1,6 +1,8 @@
 :root {
-  --paper: #faf8f3; --card: #fff; --ink: #211d17; --ink-2: #5d564b; --ink-3: #958d80;
-  --line: #e7e1d5; --line-2: #d6cebf; --honey: #c8890a; --honey-deep: #9a6700; --honey-wash: #fbf1d9;
+  /* 配色：白地 × ピンク */
+  --paper: #fffafb; --card: #fff; --ink: #2e1f27; --ink-2: #6e5762; --ink-3: #a3919a;
+  --line: #f2dde5; --line-2: #e6c3d1; --honey: #e0568a; --honey-deep: #c0386c; --honey-wash: #fdeef4;
+  --pink: #e0568a; --pink-deep: #c93f73; --pink-soft: #fbe3ec; --img: #fbf0f4;
   --leaf: #3d7a4c; --leaf-wash: #e9f2ea; --stop: #a2493a; --stop-wash: #f8ebe8;
   --mincho: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;
   --sans: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
@@ -23,7 +25,7 @@ img { display: block; }
 
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { position: relative; height: 56px; font-size: 11px; white-space: nowrap; font-weight: 600; color: var(--ink-3); letter-spacing: .02em; }
-.tabs button[aria-current="true"] { color: var(--ink); box-shadow: inset 0 2px 0 var(--ink); }
+.tabs button[aria-current="true"] { color: var(--pink-deep); box-shadow: inset 0 3px 0 var(--pink); }
 .tabs i { position: absolute; top: 8px; left: calc(50% + 10px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--stop); color: #fff; font-style: normal; font-size: 11px; line-height: 18px; }
 
 .main { max-width: 760px; margin: 0 auto; padding: 20px 16px 24px; }
@@ -33,7 +35,7 @@ img { display: block; }
 .lead { font-size: 12.5px; color: var(--ink-2); margin: -6px 0 16px; }
 .empty { padding: 28px 16px; border: 1px dashed var(--line-2); border-radius: 12px; font-size: 13px; color: var(--ink-2); text-align: center; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border-radius: 9px; background: var(--pink); color: #fff; font-size: 13.5px; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
 .btn--line { background: var(--card); color: var(--ink); border: 1px solid var(--line-2); font-weight: 600; }
 .btn--danger { background: transparent; color: var(--stop); border: 1px solid currentColor; font-weight: 600; }
 .btn--s { height: 34px; padding: 0 12px; font-size: 12.5px; }
@@ -42,7 +44,7 @@ img { display: block; }
 .seg { display: flex; gap: 6px; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px 2px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
 .seg button { flex: 0 0 auto; height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--card); font-size: 12.5px; color: var(--ink-2); }
-.seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--pink); border-color: var(--pink); color: #fff; font-weight: 600; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
 
@@ -53,7 +55,7 @@ img { display: block; }
 .st { flex: none; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 11px; letter-spacing: .06em; }
 .st--new { background: var(--honey-wash); color: var(--honey-deep); }
 .st--confirmed { background: var(--leaf-wash); color: var(--leaf); }
-.st--cancelled { background: #efebe4; color: var(--ink-3); }
+.st--cancelled { background: #f3eef0; color: var(--ink-3); }
 .rv dl { margin-top: 10px; display: grid; grid-template-columns: 76px 1fr; gap: 6px 10px; font-size: 14px; }
 .rv dt { font-size: 12px; color: var(--ink-3); padding-top: 1px; }
 .rv dd { word-break: break-word; white-space: pre-wrap; }
@@ -69,13 +71,13 @@ img { display: block; }
 .day span { font-size: 10px; color: var(--ink-3); }
 .day b { font-size: 18px; font-weight: 600; line-height: 1.2; }
 .day em { font-style: normal; font-size: 9px; color: var(--honey-deep); height: 11px; line-height: 11px; font-weight: 700; }
-.day[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.day[aria-pressed="true"] { background: var(--pink); border-color: var(--pink); color: #fff; }
 .day[aria-pressed="true"] span, .day[aria-pressed="true"] em { color: rgba(255,255,255,.75); }
 .days input { flex: 0 0 auto; height: 58px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
 
 /* 出勤 */
 .sf { display: grid; grid-template-columns: 54px 1fr; gap: 12px; }
-.sf__img, .gl__img { width: 54px; height: 72px; border-radius: 6px; object-fit: cover; background: #efeae0; }
+.sf__img, .gl__img { width: 54px; height: 72px; border-radius: 6px; object-fit: cover; background: var(--img); }
 .sf__name { font-family: var(--mincho); font-size: 17px; font-weight: 600; letter-spacing: .05em; }
 .sf__name small { font-family: var(--sans); font-size: 11px; font-weight: 400; color: var(--ink-2); margin-left: 6px; }
 .sf__time { margin-top: 8px; display: flex; align-items: center; gap: 6px; }
@@ -109,12 +111,12 @@ img { display: block; }
 .f input[type="text"], .f input[type="number"], .f input[type="tel"], .f input[type="time"], .f input[type="email"], .f input[type="password"], .f input[type="date"], .f textarea {
   width: 100%; padding: 11px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--card); font-size: 16px; -webkit-appearance: none; appearance: none; }
 .f textarea { min-height: 84px; resize: vertical; line-height: 1.6; }
-.f input:focus, .f textarea:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(200,137,10,.18); }
+.f input:focus, .f textarea:focus { outline: none; border-color: var(--pink); box-shadow: 0 0 0 3px rgba(224,86,138,.18); }
 .f small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
 .f--check label { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; }
 .f--check input { width: 20px; height: 20px; accent-color: var(--ink); }
 .f--photo { display: grid; grid-template-columns: 78px 1fr; gap: 14px; align-items: center; }
-.f--photo img { width: 78px; height: 104px; border-radius: 7px; object-fit: cover; background: #efeae0; }
+.f--photo img { width: 78px; height: 104px; border-radius: 7px; object-fit: cover; background: var(--img); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .form { max-width: 560px; }
 .form h2 { font-size: 13px; font-weight: 700; color: var(--ink-3); letter-spacing: .1em; margin: 22px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -127,7 +129,7 @@ img { display: block; }
 
 /* ダイアログ */
 .dlg { width: min(520px, 100vw); max-width: 100vw; max-height: 100dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--paper); color: var(--ink); }
-.dlg::backdrop { background: rgba(33,29,23,.5); }
+.dlg::backdrop { background: rgba(46,31,39,.45); }
 .dlg__in { display: flex; flex-direction: column; max-height: 92dvh; }
 .dlg__top { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .dlg__top h2 { font-size: 15px; font-weight: 700; letter-spacing: .04em; }
@@ -191,7 +193,7 @@ select.room { height: 34px; min-width: 96px; padding: 0 10px; border: 1px solid 
 .notice-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
 /* 来店回数 */
-.visit { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: #efebe4; color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: 1px; }
+.visit { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 9px; background: #f6edf1; color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 18px; vertical-align: 1px; }
 .visit--first { background: var(--honey-wash); color: var(--honey-deep); }
 
 /* セラピストの設定のまとめ */
