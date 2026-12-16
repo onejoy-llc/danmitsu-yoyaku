@@ -1,19 +1,19 @@
 :root {
-  /* 配色：黒 × シャンパンゴールド（メンズエステ向け） */
-  --paper: #100d0c;        /* ページの地 */
-  --card: #1b1716;         /* カード */
-  --card-2: #231e1c;       /* 写真の下地・押したとき */
-  --ink: #f2ebdf;          /* 文字 */
-  --ink-2: #c7bcab;
-  --ink-3: #8c8273;
-  --line: #2d2724;
-  --line-2: #433a34;
-  --honey: #c9a24d;        /* ゴールド */
-  --honey-deep: #e2c27a;   /* 濃い地の上で読むゴールド */
-  --honey-wash: #2a2218;
-  --gold: linear-gradient(135deg, #e6c983 0%, #c9a24d 48%, #a8802f 100%);
-  --on-gold: #17120c;      /* ゴールドの上の文字 */
-  --off: #4b443d;          /* 選べない時間・ボタン */
+  /* 配色：黒 × シャンパンゴールド。真っ黒ではなく温かみのあるチャコールで、圧迫感を抑える */
+  --paper: #26211f;        /* ページの地 */
+  --card: #312b28;         /* カード（地より少し明るく） */
+  --card-2: #3b3431;       /* 写真の下地・押したとき */
+  --ink: #f6f1e9;          /* 文字 */
+  --ink-2: #d6ccbe;
+  --ink-3: #a3978a;
+  --line: #433b37;
+  --line-2: #5a4f49;
+  --honey: #d2b26a;        /* ゴールド */
+  --honey-deep: #e8cd8f;   /* 濃い地の上で読むゴールド */
+  --honey-wash: #3d3325;
+  --gold: linear-gradient(135deg, #efdaa4 0%, #d2b26a 50%, #b9954a 100%);
+  --on-gold: #1f1912;      /* ゴールドの上の文字 */
+  --off: #675c55;          /* 選べない時間・ボタン */
   --leaf: #79c48e;
   --stop: #e3806f;
   --sat: #86ade0;
@@ -46,7 +46,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between;
   height: 54px; padding: 0 16px;
-  background: rgba(16, 13, 12, .94);
+  background: rgba(38, 33, 31, .94);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -168,7 +168,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 /* ---------- sheet ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; visibility: hidden; }
 .sheet.is-open { visibility: visible; }
-.sheet__shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .65); opacity: 0; transition: opacity .25s; }
+.sheet__shade { position: absolute; inset: 0; background: rgba(0, 0, 0, .5); opacity: 0; transition: opacity .25s; }
 .sheet.is-open .sheet__shade { opacity: 1; }
 .sheet__panel {
   position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto;
@@ -260,7 +260,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   -webkit-appearance: none; appearance: none;
 }
 .field textarea { min-height: 88px; resize: vertical; line-height: 1.6; }
-.field input:focus, .field textarea:focus { outline: none; border-color: var(--honey); box-shadow: 0 0 0 3px rgba(201, 162, 77, .22); }
+.field input:focus, .field textarea:focus { outline: none; border-color: var(--honey); box-shadow: 0 0 0 3px rgba(210, 178, 106, .25); }
 .field__hint { margin-top: 5px; font-size: 11.5px; color: var(--ink-3); }
 .field__err { margin-top: 5px; font-size: 12px; color: var(--stop); font-weight: 600; }
 .field.is-bad input, .field.is-bad textarea { border-color: var(--stop); }
@@ -287,7 +287,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .done__mark svg { width: 22px; height: 22px; fill: none; stroke: var(--leaf); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 @media (min-width: 600px) {
-  body { background: #0a0807; }
+  body { background: #1d1917; }
   .page { box-shadow: 0 0 0 1px var(--line); }
   .bar { padding: 0 max(16px, calc(50vw - 264px)); }
   .sheet__panel { height: 88vh; bottom: 6vh; border-radius: 18px; }
