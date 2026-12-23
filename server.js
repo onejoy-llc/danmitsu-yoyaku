@@ -9,6 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const estama = require('./estama');
 
 const ROOT = __dirname;
@@ -553,6 +554,71 @@ function makeCore(slug) {
   return { DIR, IMG_DIR, DATA_JSON, readData, writeData, readRes, writeRes, reserve, admin, autoSync };
 }
 
+/* ---------- 自動バックアップ ---------- */
+// 1日1回、data/ の中身（店舗・契約・入金・予約・メッセージ・掲載内容）を data/backup/ に1ファイルで控える。
+// 写真は毎日の控えには入れない（容量が大きいため）。マスター管理画面の「ダウンロード」は写真も入った完全な控え。
+// 形式：gzip した行ごとの JSON。1行目が見出し、2行目から { p: 場所, d: 中身(base64) }。戻すときは restore.js。
+const BACKUP_DIR = path.join(DATA_DIR, 'backup');
+const BACKUP_KEEP = Math.max(1, Number(process.env.BACKUP_KEEP) || 30);   // 残す日数
+const isImg = (f) => /\.(jpe?g|png|webp)$/i.test(f);
+function dataFiles(withImg) {
+  const out = [];
+  const walk = (dir, rel) => {
+    let list; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    list.forEach((e) => {
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.name.startsWith('.') || e.name.endsWith('.tmp')) return;
+      if (e.isDirectory()) { if (!rel && (e.name === 'backup' || e.name === 'deleted')) return; walk(path.join(dir, e.name), r); }
+      else if (e.isFile() && (withImg || !isImg(e.name))) out.push(r);
+    });
+  };
+  walk(DATA_DIR, '');
+  return out.sort();
+}
+// 控えを out（書き込み先）へ流す。大きな写真があってもメモリにためない
+async function writeBackup(out, withImg) {
+  const gz = zlib.createGzip({ level: 6 });
+  const done = new Promise((ok, ng) => { out.on('finish', ok); out.on('close', ok); out.on('error', ng); gz.on('error', ng); });
+  gz.pipe(out);
+  const put = (o) => new Promise((ok) => { if (gz.write(JSON.stringify(o) + '\n')) ok(); else gz.once('drain', ok); });
+  const files = dataFiles(withImg);
+  await put({ v: 1, app: 'yoyakuou-menes', at: new Date().toISOString(), photos: !!withImg, files: files.length });
+  for (const f of files) {
+    let buf; try { buf = fs.readFileSync(path.join(DATA_DIR, f)); } catch (e) { continue; }   // 途中で消えたファイルは飛ばす
+    await put({ p: f, d: buf.toString('base64') });
+  }
+  gz.end();
+  await done;
+  return files.length;
+}
+function listBackups() {
+  let names; try { names = fs.readdirSync(BACKUP_DIR); } catch (e) { return []; }
+  return names.filter((n) => /^backup-\d{4}-\d{2}-\d{2}\.jsonl\.gz$/.test(n)).sort().reverse().map((n) => {
+    const st = fs.statSync(path.join(BACKUP_DIR, n));
+    return { name: n, date: n.slice(7, 17), size: st.size, at: st.mtime.toISOString() };
+  });
+}
+let backupBusy = false;
+async function runBackup() {                           // 今日の分を作る（同じ日にもう一度作ると上書き）
+  if (backupBusy) throw new Error('いまバックアップ中です。少しお待ちください。');
+  backupBusy = true;
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    try { fs.chmodSync(BACKUP_DIR, 0o700); } catch (e) { /* Windows では効かないことがある */ }
+    const file = path.join(BACKUP_DIR, 'backup-' + today() + '.jsonl.gz'), tmp = file + '.tmp';
+    const n = await writeBackup(fs.createWriteStream(tmp, { mode: 0o600 }), false);
+    fs.renameSync(tmp, file);
+    listBackups().slice(BACKUP_KEEP).forEach((b) => { try { fs.unlinkSync(path.join(BACKUP_DIR, b.name)); } catch (e) { /* 消せなくても続ける */ } });
+    console.log('バックアップを作りました:', path.basename(file), n + 'ファイル');
+    return listBackups();
+  } finally { backupBusy = false; }
+}
+function autoBackup() {                                // 今日の分がまだ無ければ作る
+  if (process.env.BACKUP === '0' || !fs.existsSync(MASTER_JSON)) return;
+  if (listBackups().some((b) => b.date === today())) return;
+  runBackup().catch((e) => console.log('バックアップに失敗しました:', e.message));
+}
+
 /* ---------- マスター管理（店舗の発行・入金確認・停止/再開） ---------- */
 const MASTER_ENV = process.env.MASTER_PASSWORD || '';   // 設定すると、これがマスターのパスワードになる（画面からの初期設定は不要）
 function masterHasPass(m) { return !!MASTER_ENV || !!m.pass; }
@@ -657,6 +723,15 @@ async function masterApi(req, res, p, m) {
     mst.shops.push(shop); writeMaster(mst);
     console.log('店舗を発行しました:', slug, shop.name);
     return send(res, 200, Object.assign(masterState(mst), { issued: { slug, loginId: shop.loginId, password: pw } }));
+  }
+  // バックアップ：一覧・今すぐ作る・ダウンロード（写真も入った完全な控え）
+  if (p === '/api/backups' && m === 'GET') return send(res, 200, { backups: listBackups(), keep: BACKUP_KEEP });
+  if (p === '/api/backups' && m === 'POST') return send(res, 200, { backups: await runBackup(), keep: BACKUP_KEEP });
+  if (p === '/api/backups/download' && m === 'GET') {
+    const now = new Date(), name = 'yoyakuou-backup-' + today() + '-' + pad2(now.getHours()) + pad2(now.getMinutes()) + '.jsonl.gz';
+    res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="' + name + '"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    await writeBackup(res, true).catch(() => res.destroy());
+    return;
   }
   if (p === '/api/settings' && m === 'PUT') {
     const b = await body(req, 5000), st = mst.settings;
@@ -874,6 +949,8 @@ http.createServer(route).listen(PORT, HOST, () => {
   console.log('マスター管理画面   http://localhost:' + PORT + '/master/');
   readMaster().shops.forEach((x) => console.log('店舗「' + x.name + '」   http://localhost:' + PORT + '/s/' + x.slug + '/   （管理画面は末尾に admin/）'));
   const auto = () => { const mst = readMaster(); mst.shops.forEach((x) => { if (licenseOf(x, mst.settings).open) coreOf(x.slug).autoSync(); }); };
+  setTimeout(autoBackup, 20000);                            // バックアップ：起動して少ししたら確認
+  setInterval(autoBackup, 30 * 60 * 1000);                  // その後は30分ごとに「今日の分があるか」を見る（日付が変わったら作る）
   setTimeout(auto, 5000);                                   // 起動して少ししたら1回
   setInterval(auto, EST_EVERY_MIN * 60 * 1000);             // その後は10分ごと（契約が有効な店舗だけ）
 });

@@ -59,6 +59,7 @@
     badgeMsg();
     $('view').innerHTML = { shops: viewShops, pay: viewPay, msg: viewMsg, set: viewSet }[ui.tab](n);
     [].forEach.call(document.querySelectorAll('#tabs button'), function (b) { b.setAttribute('aria-current', b.dataset.tab === ui.tab); });
+    if (ui.tab === 'set') loadBackups();
   }
 
   function viewShops(n) {
@@ -194,11 +195,26 @@
       field('seller', '販売元の名前', st.seller, { hint: '例：〇〇合同会社　サポート窓口' }) +
       field('bank', 'お支払い方法・連絡先の案内文', st.bank, { type: 'textarea', hint: '期限のお知らせ・期限切れ・停止中のポップアップに表示されます（振込先、電話番号など）' }) +
       '<button type="submit" class="btn" style="height:46px;width:100%">設定を保存する</button></form>' +
+      '<div class="form" style="margin-top:34px"><h2>バックアップ</h2><div id="bk"><p class="lead" style="margin:0">読み込んでいます…</p></div></div>' +
       '<form class="form" id="passForm" style="margin-top:34px"><h2>マスターのパスワード</h2>' +
       (S.envPassword ? '<p class="lead" style="margin:0">パスワードはサーバーの設定（MASTER_PASSWORD）で決められています。</p>'
         : field('current', '今のパスワード', '', { type: 'password', auto: 'current-password' }) + field('password', '新しいパスワード（8文字以上）', '', { type: 'password', auto: 'new-password' }) +
           '<button type="submit" class="btn btn--line" style="height:46px;width:100%">パスワードを変更する</button>') + '</form>';
   }
+
+  /* バックアップ */
+  var kb = function (n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; };
+  function drawBackups(j) {
+    var box = $('bk'); if (!box) return;
+    var l = j.backups, last = l[0];
+    box.innerHTML = '<p class="lead" style="margin:0 0 12px">店舗・契約・入金・予約・メッセージ・掲載内容を、1日1回自動で控えます（' + j.keep + '日分を保存）。' +
+      '控えはサーバーの中に置かれるので、ときどき「ダウンロード」でパソコンにも保存してください。</p>' +
+      '<dl class="kv" style="margin:0 0 14px"><dt>最後の控え</dt><dd class="num">' + (last ? dt(last.at) + '（' + kb(last.size) + '）' : 'まだありません') + '</dd>' +
+      '<dt>保存中</dt><dd class="num">' + l.length + '日分' + (l.length ? '（' + md(l[l.length - 1].date) + ' 〜 ' + md(l[0].date) + '）' : '') + '</dd></dl>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="api/backups/download">ダウンロード（写真も含む）</a>' +
+      '<button type="button" class="btn btn--line" data-act="backup-now">今すぐ控えを作る</button></div>';
+  }
+  function loadBackups() { return api('GET', 'backups').then(drawBackups).catch(fail); }
 
   /* ---------- ログイン ---------- */
   function showLogin(setup, canSetup) {
@@ -326,6 +342,7 @@
     else if (act === 'logout') api('POST', 'logout').then(function () { showLogin(false); }).catch(fail);
     else if (act === 'issue') issue();
     else if (act === 'edit') edit(slug);
+    else if (act === 'backup-now') { b.disabled = true; api('POST', 'backups').then(function (j) { drawBackups(j); toast('控えを作りました'); }).catch(function (e) { b.disabled = false; fail(e); }); }
     else if (act === 'thread') thread(slug);
     else if (act === 'pay') pay(slug);
     else if (act === 'suspend') {
