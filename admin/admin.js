@@ -716,13 +716,14 @@
     if ($('lic').open) $('lic').close();
     if ($('msg').open) $('msg').close();
     $('tabs').hidden = true; $('licBar').hidden = true; $('btnAccount').hidden = true; $('btnLogout').hidden = true; $('btnMsg').hidden = true;
-    $('view').innerHTML = '<form class="login" id="loginForm"><h1>店舗管理画面にログイン</h1><p>発行されたログインIDとパスワードを入力してください。</p>' +
+    $('view').innerHTML = '<form class="login" id="loginForm"><p class="login__sys">予約王 メンエス</p><h1>店舗管理画面にログイン</h1><p>発行されたログインIDとパスワードを入力してください。</p>' +
       '<div class="f"><label for="lgId">ログインID</label><input type="text" id="lgId" name="loginId" autocomplete="username" autocapitalize="off" required></div>' +
       '<div class="f"><label for="lgPw">パスワード</label><input type="password" id="lgPw" name="password" autocomplete="current-password" required></div>' +
       '<button type="submit" class="btn">ログイン</button></form>';
   }
   function licText(l) {
     var left = l.daysLeft === 0 ? '本日まで' : 'あと' + l.daysLeft + '日';
+    if (!l.expiresAt && l.state !== 'suspended') return { bar: '', title: 'ご契約の内容', lead: 'ご利用期限はありません（無期限）。' };
     if (l.state === 'suspended') return { bar: 'ご利用を停止しています。予約サイトは表示されていません。', title: 'ご利用を停止しています', lead: '現在、このサービスのご利用を停止しています。予約サイトは表示されず、新しいご予約も受け付けていません。再開をご希望の場合は、販売元までご連絡ください。' };
     if (l.state === 'expired') return { bar: 'ご利用期限（' + jpDate(l.expiresAt) + '）を過ぎています。予約サイトは表示されていません。', title: 'ご利用期限が切れています', lead: 'ご利用期限は ' + jpDate(l.expiresAt) + ' まででした。現在、予約サイトは表示されず、新しいご予約も受け付けていません。更新のお手続きが確認でき次第、再開されます。' };
     if (l.state === 'soon') return { bar: 'ご利用期限は ' + jpDate(l.expiresAt) + ' までです（' + left + '）。', title: 'ご利用期限が近づいています', lead: 'ご利用期限は ' + jpDate(l.expiresAt) + ' までです（' + left + '）。期限を過ぎると予約サイトが表示されなくなります。お早めに更新のお手続きをお願いします。' };
@@ -732,7 +733,7 @@
     var l = LIC, t = licText(l);
     $('licTitle').textContent = account ? 'ご契約とパスワード' : t.title;
     $('licBody').innerHTML = '<p class="lic__lead">' + esc(t.lead) + '</p><dl class="lic__kv">' +
-      '<dt>ご利用期限</dt><dd class="num">' + jpDate(l.expiresAt) + '</dd>' +
+      '<dt>ご利用期限</dt><dd class="num">' + (l.expiresAt ? jpDate(l.expiresAt) : 'なし（無期限）') + '</dd>' +
       (l.fee ? '<dt>月額</dt><dd class="num">￥' + yen(l.fee) + '</dd>' : '') +
       (l.seller ? '<dt>販売元</dt><dd>' + esc(l.seller) + '</dd>' : '') + '</dl>' +
       (l.bank ? '<p class="lic__h">お支払い・お問い合わせ</p><p class="lic__bank">' + esc(l.bank) + '</p>' : '') +

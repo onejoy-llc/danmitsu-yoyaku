@@ -138,3 +138,6 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .msg__meta { margin-top: 3px; font-size: 11px; color: var(--ink-3); }
 .msg--me .msg__meta { text-align: right; }
 .msg__empty { margin: auto; font-size: 13px; line-height: 1.9; color: var(--ink-2); text-align: center; }
+.f .f__sub { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13.5px; font-weight: 500; }
+.f .f__sub input { width: 18px; height: 18px; padding: 0; accent-color: var(--ink); -webkit-appearance: auto; appearance: auto; }
+.f input:disabled { background: var(--off-wash); color: var(--ink-3); }

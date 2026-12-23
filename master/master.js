@@ -9,8 +9,8 @@
   var yen = function (n) { return '￥' + Number(n || 0).toLocaleString('ja-JP'); };
   var parse = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
   var iso = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
-  var jp = function (s) { var d = parse(s); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
-  var md = function (s) { var d = parse(s); return (d.getMonth() + 1) + '/' + d.getDate(); };
+  var jp = function (s) { if (!s) return 'なし（無期限）'; var d = parse(s); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
+  var md = function (s) { if (!s) return 'なし'; var d = parse(s); return (d.getMonth() + 1) + '/' + d.getDate(); };
   function addMonths(s, n) {
     var d = parse(s), day = d.getDate(), t = new Date(d.getFullYear(), d.getMonth() + n, 1);
     t.setDate(Math.min(day, new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate()));
@@ -44,12 +44,13 @@
 
   /* ---------- 画面 ---------- */
   function leftText(l) {
+    if (l.daysLeft === null) return '';
     if (l.daysLeft < 0) return Math.abs(l.daysLeft) + '日超過';
     return l.daysLeft === 0 ? '本日まで' : 'あと' + l.daysLeft + '日';
   }
   function render() {
     $('tabs').hidden = false; $('btnLogout').hidden = false;
-    $('topSeller').textContent = S.settings.seller || '予約サイト販売';
+    $('topSeller').textContent = 'マスター管理' + (S.settings.seller ? '　' + S.settings.seller : '');
     var n = { active: 0, soon: 0, expired: 0, suspended: 0 };
     S.shops.forEach(function (s) { n[s.license.state]++; });
     var alert = n.soon + n.expired;
@@ -68,11 +69,11 @@
       '<div class="stat"><span>停止中</span><b class="num">' + n.suspended + '<small>店</small></b></div></div>';
     if (!S.shops.length) return h + '<p class="empty">まだ店舗がありません。「店舗を発行する」から、予約サイトと店舗管理画面を作成してください。</p>';
     var order = { expired: 0, soon: 1, active: 2, suspended: 3 };
-    return h + S.shops.slice().sort(function (a, b) { return order[a.license.state] - order[b.license.state] || (a.expiresAt < b.expiresAt ? -1 : 1); }).map(function (s) {
+    return h + S.shops.slice().sort(function (a, b) { return order[a.license.state] - order[b.license.state] || ((a.expiresAt || '9999') < (b.expiresAt || '9999') ? -1 : 1); }).map(function (s) {
       var l = s.license, cls = l.state === 'expired' ? ' class="is-stop"' : l.state === 'soon' ? ' class="is-warn"' : '';
       var open = l.open ? '公開中' : l.state === 'expired' ? '非表示（期限切れ）' : '非表示（停止中）';
       return '<article class="card"><div class="sh__top"><p class="sh__name">' + esc(s.name) + '<small>' + esc(s.slug) + '</small></p><span class="st st--' + l.state + '">' + ST[l.state] + '</span></div><dl class="kv">' +
-        '<dt>有効期限</dt><dd' + cls + '><span class="num">' + jp(s.expiresAt) + '　' + leftText(l) + '</span></dd>' +
+        '<dt>有効期限</dt><dd' + cls + '><span class="num">' + jp(s.expiresAt) + (leftText(l) ? '　' + leftText(l) : '') + '</span></dd>' +
         '<dt>予約サイト</dt><dd><span class="url"><a href="' + esc(siteUrl(s)) + '" target="_blank" rel="noopener">' + esc(siteUrl(s)) + '</a><button type="button" class="copy" data-copy="' + esc(siteUrl(s)) + '">コピー</button><span>' + open + '</span></span></dd>' +
         '<dt>店舗管理画面</dt><dd><span class="url"><a href="' + esc(siteUrl(s)) + 'admin/" target="_blank" rel="noopener">' + esc(siteUrl(s)) + 'admin/</a><button type="button" class="copy" data-copy="' + esc(siteUrl(s)) + 'admin/">コピー</button></span></dd>' +
         '<dt>ログインID</dt><dd>' + esc(s.loginId) + (s.hasPassword ? '' : '　<b style="color:var(--stop)">パスワード未発行</b>') + '</dd>' +
@@ -120,7 +121,7 @@
       hist.map(function (x) {
         var p = x.p;
         return '<tr><td class="num">' + md(p.date) + '</td><td><b>' + esc(x.s.name) + '</b>' + (p.memo ? '<small>' + esc(p.memo) + '</small>' : '') + '</td><td class="r num">' + yen(p.amount) + '</td><td>' + esc(p.method) + '</td>' +
-          '<td class="num">' + md(p.prevExpiry) + ' → ' + md(p.newExpiry) + '<small>' + (p.months ? p.months + 'か月延長' : '延長なし') + '</small></td>' +
+          '<td class="num">' + (!p.prevExpiry && !p.newExpiry ? 'なし<small>無期限' : md(p.prevExpiry) + ' → ' + md(p.newExpiry) + '<small>' + (p.months ? p.months + 'か月延長' : '延長なし')) + '</small></td>' +
           '<td class="r"><button type="button" class="btn btn--line btn--s" data-act="pay-del" data-slug="' + x.s.slug + '" data-id="' + p.id + '">取り消し</button></td></tr>';
       }).join('') + '</tbody></table></div>';
   }
@@ -177,6 +178,8 @@
     if (o.type === 'textarea') return '<div class="f"><label for="f_' + k + '">' + label + '</label><textarea id="f_' + k + '" name="' + k + '">' + esc(v) + '</textarea>' + hint + '</div>';
     if (o.type === 'checkbox') return '<div class="f f--check"><label><input type="checkbox" name="' + k + '"' + (v ? ' checked' : '') + '>' + label + '</label>' + hint + '</div>';
     if (o.type === 'select') return '<div class="f"><label for="f_' + k + '">' + label + '</label><select id="f_' + k + '" name="' + k + '">' + o.options.map(function (x) { return '<option' + (x === v ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' + hint + '</div>';
+    if (o.type === 'expiry') return '<div class="f"><label for="f_' + k + '">' + label + '</label><input id="f_' + k + '" name="' + k + '" type="date" value="' + esc(v || o.dflt) + '"' + (v ? '' : ' disabled') + '>' +
+      '<label class="f__sub"><input type="checkbox" name="noExpiry" data-expiry="f_' + k + '"' + (v ? '' : ' checked') + '>有効期限なし（無期限）</label>' + hint + '</div>';
     return '<div class="f"><label for="f_' + k + '">' + label + '</label><input id="f_' + k + '" name="' + k + '" type="' + (o.type || 'text') + '" value="' + esc(v) + '"' +
       (o.type === 'number' ? ' inputmode="numeric" min="0"' : '') + (o.auto ? ' autocomplete="' + o.auto + '"' : ' autocomplete="off"') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + '>' + hint + '</div>';
   }
@@ -202,7 +205,7 @@
     S = null; $('tabs').hidden = true; $('btnLogout').hidden = true;
     if ($('dlg').open) $('dlg').close();
     if (setup && !canSetup) { $('view').innerHTML = '<p class="empty">最初の設定がまだ終わっていません。<br>サーバーを動かしているパソコンでこの画面を開いて、マスターのパスワードを決めてください。</p>'; return; }
-    $('view').innerHTML = '<form class="login" id="loginForm" data-setup="' + (setup ? 1 : 0) + '"><h1>' + (setup ? 'マスターのパスワードを決める' : 'マスター管理にログイン') + '</h1>' +
+    $('view').innerHTML = '<form class="login" id="loginForm" data-setup="' + (setup ? 1 : 0) + '"><h1>' + (setup ? 'マスターのパスワードを決める' : '予約王 メンエス　マスター管理') + '</h1>' +
       '<p>' + (setup ? '最初の1回だけの設定です。8文字以上で決めてください。忘れると店舗の発行や入金の記録ができなくなります。' : '販売元の方だけが使う画面です。') + '</p>' +
       field('password', 'パスワード', '', { type: 'password', auto: setup ? 'new-password' : 'current-password' }) +
       '<button type="submit" class="btn">' + (setup ? 'この内容で始める' : 'ログイン') + '</button></form>';
@@ -239,13 +242,15 @@
   function issue() {
     openDlg('店舗を発行する', field('name', '店舗名', '', { ph: '例：男蜜 鹿児島店' }) +
       field('slug', 'URL名', '', { ph: '例：danmitsu-kagoshima', hint: '半角の英小文字・数字・ハイフンで 3〜30文字。予約サイトのURLとログインIDになります。あとから変更できません。' }) +
-      '<div class="two">' + field('fee', '月額（円）', S.settings.fee, { type: 'number' }) + field('expiresAt', '有効期限', addMonths(S.today, 1), { type: 'date' }) + '</div>' +
+      '<div class="two">' + field('fee', '月額（円）', S.settings.fee, { type: 'number' }) + field('expiresAt', '有効期限', addMonths(S.today, 1), { type: 'expiry', dflt: addMonths(S.today, 1) }) + '</div>' +
       '<div class="two">' + field('contact', '担当者', '') + field('tel', '電話番号', '', { type: 'tel' }) + '</div>' +
       field('mail', 'メールアドレス', '', { type: 'email' }) + field('memo', 'メモ', '', { type: 'textarea' }), {
         saveLabel: '発行する',
         save: function (fd) {
           var b = {}; fd.forEach(function (v, k) { b[k] = String(v).trim(); });
           b.slug = b.slug.toLowerCase();
+          if (fd.get('noExpiry') === 'on') b.expiresAt = '';
+          delete b.noExpiry;
           return api('POST', 'shops', b).then(function (j) { took(j); setTimeout(function () { showIssued(j, '発行しました'); }, 0); return false; });
         }
       });
@@ -255,11 +260,13 @@
     var s = shopOf(slug);
     openDlg(s.name + ' を編集', field('name', '店舗名', s.name) +
       field('loginId', 'ログインID', s.loginId, { hint: '半角英数字 3〜40文字' }) +
-      '<div class="two">' + field('fee', '月額（円）', s.fee, { type: 'number' }) + field('expiresAt', '有効期限', s.expiresAt, { type: 'date', hint: 'この日まで利用できます' }) + '</div>' +
+      '<div class="two">' + field('fee', '月額（円）', s.fee, { type: 'number' }) + field('expiresAt', '有効期限', s.expiresAt, { type: 'expiry', dflt: addMonths(S.today, 1), hint: 'この日まで利用できます' }) + '</div>' +
       '<div class="two">' + field('contact', '担当者', s.contact) + field('tel', '電話番号', s.tel, { type: 'tel' }) + '</div>' +
       field('mail', 'メールアドレス', s.mail, { type: 'email' }) + field('memo', 'メモ', s.memo, { type: 'textarea' }), {
         save: function (fd) {
           var b = {}; fd.forEach(function (v, k) { b[k] = String(v).trim(); });
+          if (fd.get('noExpiry') === 'on') b.expiresAt = '';
+          delete b.noExpiry;
           return api('PATCH', 'shops/' + slug, b).then(function (j) { took(j, '保存しました'); });
         },
         delLabel: '店舗を削除',
@@ -272,20 +279,22 @@
 
   function pay(slug) {
     var s = shopOf(slug), base = s.expiresAt >= S.today ? s.expiresAt : S.today;
-    openDlg(s.name + ' の入金を記録', '<p class="lead" style="margin:0 0 14px">いまの有効期限：<b class="num">' + jp(s.expiresAt) + '</b>（' + leftText(s.license) + '）</p>' +
+    var none = !s.expiresAt;
+    openDlg(s.name + ' の入金を記録', '<p class="lead" style="margin:0 0 14px">いまの有効期限：<b class="num">' + jp(s.expiresAt) + '</b>' + (none ? '　入金を記録しても、期限なしのままです。' : '（' + leftText(s.license) + '）') + '</p>' +
       '<div class="two">' + field('date', '入金日', S.today, { type: 'date' }) + field('amount', '金額（円）', s.fee, { type: 'number' }) + '</div>' +
-      '<div class="two">' + field('months', '延長する月数', 1, { type: 'number' }) + field('method', '方法', '振込', { type: 'select', options: ['振込', '現金', 'その他'] }) + '</div>' +
-      field('newExpiry', '新しい有効期限', addMonths(base, 1), { type: 'date', hint: s.expiresAt >= S.today ? 'いまの期限から延長します。日付は直接変更もできます。' : '期限が切れているため、今日から数えます。日付は直接変更もできます。' }) +
+      (none ? field('method', '方法', '振込', { type: 'select', options: ['振込', '現金', 'その他'] })
+        : '<div class="two">' + field('months', '延長する月数', 1, { type: 'number' }) + field('method', '方法', '振込', { type: 'select', options: ['振込', '現金', 'その他'] }) + '</div>') +
+      (none ? '' : field('newExpiry', '新しい有効期限', addMonths(base, 1), { type: 'date', hint: s.expiresAt >= S.today ? 'いまの期限から延長します。日付は直接変更もできます。' : '期限が切れているため、今日から数えます。日付は直接変更もできます。' })) +
       (s.suspended ? field('resume', '停止を解除して再開する', true, { type: 'checkbox' }) : '') +
       field('memo', 'メモ', '', { hint: '例：12月分、振込名義 など' }), {
         saveLabel: '入金を記録する',
         save: function (fd) {
-          var b = { date: fd.get('date'), amount: fd.get('amount'), months: fd.get('months'), method: fd.get('method'), newExpiry: fd.get('newExpiry'), memo: fd.get('memo'), resume: fd.get('resume') === 'on' };
+          var b = { date: fd.get('date'), amount: fd.get('amount'), months: none ? 0 : fd.get('months'), method: fd.get('method'), newExpiry: none ? '' : fd.get('newExpiry'), memo: fd.get('memo'), resume: fd.get('resume') === 'on' };
           if (b.amount === '') throw new Error('金額を入力してください');
-          return api('POST', 'shops/' + slug + '/payments', b).then(function (j) { S = j; took(j, '入金を記録しました。有効期限は ' + md(shopOf(slug).expiresAt) + ' までです'); });
+          return api('POST', 'shops/' + slug + '/payments', b).then(function (j) { S = j; took(j, none ? '入金を記録しました（有効期限なし）' : '入金を記録しました。有効期限は ' + md(shopOf(slug).expiresAt) + ' までです'); });
         }
       });
-    $('f_months').addEventListener('input', function () {
+    if (!none) $('f_months').addEventListener('input', function () {
       var n = Math.round(Number(this.value));
       if (n >= 0 && n <= 36) $('f_newExpiry').value = addMonths(base, n);
     });
@@ -345,6 +354,7 @@
   });
 
   document.addEventListener('change', function (ev) {
+    if (ev.target.dataset && ev.target.dataset.expiry) { $(ev.target.dataset.expiry).disabled = ev.target.checked; return; }
     if (ev.target.id === 'month' && ev.target.value) { ui.month = ev.target.value; render(); }
   });
 

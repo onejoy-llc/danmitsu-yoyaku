@@ -1,4 +1,4 @@
-// メンエス予約サイト：販売用サーバー（追加インストール不要・Node.js だけで動きます）
+// 予約王 メンエス：メンエス店向け予約サイトの販売用サーバー（追加インストール不要・Node.js だけで動きます）
 //   起動:  node server.js
 //     マスター管理画面   http://localhost:8793/master/            店舗の発行・入金確認・停止/再開
 //     予約サイト         http://localhost:8793/s/<店舗のURL名>/
@@ -13,6 +13,8 @@ const estama = require('./estama');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 8793;
+const HOST = process.env.HOST || undefined;           // 公開サーバーでは 127.0.0.1（https の中継だけが入口になる）
+const PROXY = process.env.PROXY === '1';              // https の中継（Caddy など）の後ろで動かすときは 1
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');   // 保存先（ふだんは data/）
 const SHOPS_DIR = path.join(DATA_DIR, 'shops');
 const MASTER_JSON = path.join(DATA_DIR, 'master.json');
@@ -103,9 +105,10 @@ function newPassword() {                              // 読み間違えやす�
 }
 
 // 契約の状態：suspended（停止中）／expired（期限切れ）／soon（期限間近）／active（利用中）
+// 有効期限が空（''）の店舗は「期限なし」：期限切れにも期限間近にもならない（止めるのは停止だけ）
 function licenseOf(shop, settings) {
-  const left = daysBetween(today(), shop.expiresAt);  // 期限日当日は 0（まだ使える）
-  const state = shop.suspended ? 'suspended' : left < 0 ? 'expired' : left <= settings.noticeDays ? 'soon' : 'active';
+  const left = shop.expiresAt ? daysBetween(today(), shop.expiresAt) : null;  // 期限日当日は 0（まだ使える）
+  const state = shop.suspended ? 'suspended' : left === null ? 'active' : left < 0 ? 'expired' : left <= settings.noticeDays ? 'soon' : 'active';
   return { state, expiresAt: shop.expiresAt, daysLeft: left, open: state === 'active' || state === 'soon' };
 }
 
@@ -129,7 +132,7 @@ function sessionOf(req, name, kind, slug) {
 }
 function dropSessions(kind, slug) { sessions.forEach((s, t) => { if (s.kind === kind && s.slug === (slug || '')) sessions.delete(t); }); }
 function cookie(req, name, value, cookiePath, clear) {
-  const secure = req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
+  const secure = PROXY || req.headers['x-forwarded-proto'] === 'https' || req.socket.encrypted ? '; Secure' : '';
   return name + '=' + value + '; Path=' + cookiePath + '; HttpOnly; SameSite=Strict' + secure + (clear ? '; Max-Age=0' : '; Max-Age=' + SESSION_HOURS * 3600);
 }
 const tries = new Map();                              // ログインの失敗（同じ接続元から10分に10回まで）
@@ -150,7 +153,10 @@ function body(req, limit) {
     req.on('error', ng);
   });
 }
-const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+// 接続元。中継の後ろでは、中継が付けた X-Forwarded-For の最後の値を使う
+const ipOf = (req) => (PROXY && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
+// このパソコンから開いているか。中継の後ろでは全部が 127.0.0.1 に見えるので、いつも「いいえ」にする
+const isLocal = (req) => !PROXY && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 const recent = new Map();         // 連続投稿よけ（同じ接続元から1分に5件まで）
 function tooMany(ip) {
   const now = Date.now(), list = (recent.get(ip) || []).filter((t) => now - t < 60000);
@@ -414,7 +420,7 @@ function makeCore(slug) {
   async function reserve(req, res) {
     const p = '/api/reserve', m = 'POST';
     if (p === '/api/reserve' && m === 'POST') {
-      if (tooMany(req.socket.remoteAddress)) return send(res, 429, { error: '短時間に連続して送信されています。少し時間をおいてお試しください。' });
+      if (tooMany(ipOf(req))) return send(res, 429, { error: '短時間に連続して送信されています。少し時間をおいてお試しください。' });
       const b = await body(req, 20000), d = readData();
       const girlId = Number(b.girl_id) || 0;
       const girl = girlId ? d.girls.find((g) => g.id === girlId) : { id: 0, name: 'フリー', age: 0 };
@@ -592,7 +598,10 @@ function shopFields(b, shop, m) {                      // 発行・編集で共�
     shop.loginId = id;
   }
   if (b.fee !== undefined) { const f = Math.round(Number(b.fee)); if (!(f >= 0)) throw new Error('月額を数字で入力してください'); shop.fee = f; }
-  if (b.expiresAt !== undefined) { if (!isDate(b.expiresAt)) throw new Error('有効期限を選んでください'); shop.expiresAt = b.expiresAt; }
+  if (b.expiresAt !== undefined) {                     // 空（''）は「期限なし」
+    if (b.expiresAt !== '' && !isDate(b.expiresAt)) throw new Error('有効期限を選ぶか、「有効期限なし」にしてください');
+    shop.expiresAt = b.expiresAt;
+  }
   ['contact', 'tel', 'mail'].forEach((k) => { if (b[k] !== undefined) shop[k] = str(b[k], 80).trim(); });
   if (b.memo !== undefined) shop.memo = str(b.memo, 1000);
   if (b.suspended !== undefined) {
@@ -602,7 +611,7 @@ function shopFields(b, shop, m) {                      // 発行・編集で共�
 }
 
 async function masterApi(req, res, p, m) {
-  const ip = req.socket.remoteAddress;
+  const ip = ipOf(req);
   const mst = readMaster();
   const authed = !!sessionOf(req, 'ms', 'master');
 
@@ -611,7 +620,7 @@ async function masterApi(req, res, p, m) {
   // 最初の1回だけ：マスターのパスワードを決める（サーバーを動かしているパソコンからのみ）
   if (p === '/api/setup' && m === 'POST') {
     if (masterHasPass(mst)) return send(res, 400, { error: 'すでに設定済みです' });
-    if (!isLocal(req)) return send(res, 403, { error: '最初の設定は、サーバーを動かしているパソコンで行ってください' });
+    if (!isLocal(req)) return send(res, 403, { error: '最初の設定は、サーバーを動かしているパソコンで行ってください（公開サーバーでは MASTER_PASSWORD で決めます）' });
     const b = await body(req, 2000);
     if (String(b.password || '').length < 8) return send(res, 400, { error: 'パスワードは8文字以上にしてください' });
     mst.pass = hashPass(b.password); writeMaster(mst);
@@ -705,7 +714,7 @@ async function masterApi(req, res, p, m) {
     if (!(amount >= 0)) return send(res, 400, { error: '金額を数字で入力してください' });
     if (!(months >= 0 && months <= 36)) return send(res, 400, { error: '延長する月数は 0〜36 で入力してください' });
     const base = shop.expiresAt >= today() ? shop.expiresAt : today();   // 期限切れのあとの入金は、今日から数える
-    const next = isDate(b.newExpiry) ? b.newExpiry : addMonths(base, months);
+    const next = !shop.expiresAt ? '' : isDate(b.newExpiry) ? b.newExpiry : addMonths(base, months);   // 期限なしの店舗は、入金しても期限なしのまま
     const pay = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), at: new Date().toISOString(), date: b.date, amount, months,
       method: ['振込', '現金', 'その他'].includes(b.method) ? b.method : '振込', memo: str(b.memo, 300), prevExpiry: shop.expiresAt, newExpiry: next };
     shop.payments.push(pay); shop.expiresAt = next;
@@ -728,7 +737,7 @@ async function masterApi(req, res, p, m) {
 
 /* ---------- 店舗ごとの入口（/s/<URL名>/…） ---------- */
 async function shopApi(req, res, shop, mst, p, m) {
-  const ip = req.socket.remoteAddress, slug = shop.slug, base = '/s/' + slug + '/';
+  const ip = ipOf(req), slug = shop.slug, base = '/s/' + slug + '/';
   const lic = licenseOf(shop, mst.settings), core = coreOf(slug);
 
   if (p === '/api/ping') return lic.open ? send(res, 200, { ok: true }) : send(res, 503, { ok: false });
@@ -861,7 +870,7 @@ function route(req, res) {
 }
 
 migrate();
-http.createServer(route).listen(PORT, () => {
+http.createServer(route).listen(PORT, HOST, () => {
   console.log('マスター管理画面   http://localhost:' + PORT + '/master/');
   readMaster().shops.forEach((x) => console.log('店舗「' + x.name + '」   http://localhost:' + PORT + '/s/' + x.slug + '/   （管理画面は末尾に admin/）'));
   const auto = () => { const mst = readMaster(); mst.shops.forEach((x) => { if (licenseOf(x, mst.settings).open) coreOf(x.slug).autoSync(); }); };

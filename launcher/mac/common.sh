@@ -2,7 +2,7 @@
 # 起動用スクリプトの共通部分（直接は実行しません）
 APP="$(cd "$(dirname "$0")" && pwd)"
 PORT=8793
-LABEL="jp.onejoy.danmitsu-yoyaku"
+LABEL="jp.onejoy.yoyakuou-menes"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 case "$(uname -m)" in
   arm64) NODE="$APP/runtime/node-arm64" ;;

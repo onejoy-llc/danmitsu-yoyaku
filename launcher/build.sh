@@ -1,12 +1,12 @@
 #!/bin/bash
 # Mac 用・Windows 用の配布 ZIP を作る（Node.js 公式バイナリを同梱）
-#   使い方: launcher/build.sh   → dist/danmitsu-yoyaku-mac.zip, dist/danmitsu-yoyaku-windows.zip
+#   使い方: launcher/build.sh   → dist/yoyakuou-menes-mac.zip, dist/yoyakuou-menes-windows.zip
 set -euo pipefail
 NODE_VERSION="${NODE_VERSION:-v22.23.5}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE="${CACHE:-$ROOT/.cache/node}"
 DIST="$ROOT/dist"
-NAME=danmitsu-yoyaku
+NAME=yoyakuou-menes
 mkdir -p "$CACHE" "$DIST"
 
 get() {   # ダウンロードしてチェックサムを確かめる

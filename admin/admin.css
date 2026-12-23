@@ -259,3 +259,4 @@ select.room { height: 34px; min-width: 96px; padding: 0 10px; border: 1px solid 
   .top { height: auto; flex-wrap: wrap; padding: 8px 16px 6px; row-gap: 2px; }
   .top__r { width: 100%; justify-content: flex-end; gap: 14px; }
 }
+.login .login__sys { margin-bottom: 4px; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--pink-deep); }
