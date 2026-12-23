@@ -14,8 +14,15 @@
 
 <header class="top">
   <p class="top__name"><b id="topBrand">男蜜</b><span>管理画面</span></p>
-  <a class="top__link" href="../" target="_blank" rel="noopener">予約サイトを見る</a>
+  <p class="top__r">
+    <a class="top__link" href="../" target="_blank" rel="noopener">予約サイトを見る</a>
+    <button type="button" class="top__link" id="btnMsg" data-lic="msg" hidden>お問い合わせ<i id="msgBadge" hidden></i></button>
+    <button type="button" class="top__link" id="btnAccount" data-lic="account" hidden>ご契約</button>
+    <button type="button" class="top__link" id="btnLogout" data-lic="logout" hidden>ログアウト</button>
+  </p>
 </header>
+
+<button type="button" class="lic" id="licBar" data-lic="bar" hidden></button>
 
 <nav class="tabs" id="tabs" aria-label="メニュー">
   <button type="button" data-tab="res" aria-current="true">予約<i id="badge" hidden></i></button>
@@ -33,6 +40,25 @@
     <div class="dlg__top"><h2 id="dlgTitle"></h2><button type="button" class="dlg__x" data-act="dlg-close" aria-label="閉じる">閉じる</button></div>
     <div class="dlg__body" id="dlgBody"></div>
     <div class="dlg__foot" id="dlgFoot"></div>
+  </form>
+</dialog>
+
+<dialog class="dlg dlg--lic" id="lic">
+  <div class="dlg__in">
+    <div class="dlg__top"><h2 id="licTitle"></h2><button type="button" class="dlg__x" data-lic="close">閉じる</button></div>
+    <div class="dlg__body" id="licBody"></div>
+    <div class="dlg__foot"><button type="button" class="btn" data-lic="close">確認しました</button></div>
+  </div>
+</dialog>
+
+<dialog class="dlg dlg--msg" id="msg">
+  <form class="dlg__in" id="msgForm">
+    <div class="dlg__top"><h2>販売元へのお問い合わせ</h2><button type="button" class="dlg__x" data-lic="msg-close">閉じる</button></div>
+    <div class="dlg__body msg__list" id="msgList"></div>
+    <div class="dlg__foot msg__foot">
+      <textarea id="msgText" name="text" rows="2" maxlength="2000" placeholder="ご質問・ご要望を入力してください" aria-label="メッセージ" required></textarea>
+      <button type="submit" class="btn">送信</button>
+    </div>
   </form>
 </dialog>
 

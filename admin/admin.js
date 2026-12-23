@@ -95,8 +95,12 @@
 
   function api(method, url, body) {
     if (DEMO) return demoApi(method, url, body);
-    return fetch(url, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || '通信に失敗しました（' + r.status + '）'); return j; }); });
+    return fetch('..' + url, { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401 && url !== '/api/login') { showLogin(); throw new Error('ログインの有効時間が切れました。もう一度ログインしてください。'); }
+        if (!r.ok) throw new Error(j.error || '通信に失敗しました（' + r.status + '）');
+        return j;
+      }); });
   }
   var toastTimer;
   function toast(msg, bad) {
@@ -703,12 +707,124 @@
     save('店舗情報を保存しました');
   });
 
+  /* ---------- ログイン・ご契約（有効期限のお知らせ） ---------- */
+  var LIC = null, timer = null, WDAY = ['日', '月', '火', '水', '木', '金', '土'];
+  var jpDate = function (s) { var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WDAY[d.getDay()] + '）'; };
+  function showLogin() {
+    clearInterval(timer); timer = null; DATA = null; LIC = null;
+    if ($('dlg').open) $('dlg').close();
+    if ($('lic').open) $('lic').close();
+    if ($('msg').open) $('msg').close();
+    $('tabs').hidden = true; $('licBar').hidden = true; $('btnAccount').hidden = true; $('btnLogout').hidden = true; $('btnMsg').hidden = true;
+    $('view').innerHTML = '<form class="login" id="loginForm"><h1>店舗管理画面にログイン</h1><p>発行されたログインIDとパスワードを入力してください。</p>' +
+      '<div class="f"><label for="lgId">ログインID</label><input type="text" id="lgId" name="loginId" autocomplete="username" autocapitalize="off" required></div>' +
+      '<div class="f"><label for="lgPw">パスワード</label><input type="password" id="lgPw" name="password" autocomplete="current-password" required></div>' +
+      '<button type="submit" class="btn">ログイン</button></form>';
+  }
+  function licText(l) {
+    var left = l.daysLeft === 0 ? '本日まで' : 'あと' + l.daysLeft + '日';
+    if (l.state === 'suspended') return { bar: 'ご利用を停止しています。予約サイトは表示されていません。', title: 'ご利用を停止しています', lead: '現在、このサービスのご利用を停止しています。予約サイトは表示されず、新しいご予約も受け付けていません。再開をご希望の場合は、販売元までご連絡ください。' };
+    if (l.state === 'expired') return { bar: 'ご利用期限（' + jpDate(l.expiresAt) + '）を過ぎています。予約サイトは表示されていません。', title: 'ご利用期限が切れています', lead: 'ご利用期限は ' + jpDate(l.expiresAt) + ' まででした。現在、予約サイトは表示されず、新しいご予約も受け付けていません。更新のお手続きが確認でき次第、再開されます。' };
+    if (l.state === 'soon') return { bar: 'ご利用期限は ' + jpDate(l.expiresAt) + ' までです（' + left + '）。', title: 'ご利用期限が近づいています', lead: 'ご利用期限は ' + jpDate(l.expiresAt) + ' までです（' + left + '）。期限を過ぎると予約サイトが表示されなくなります。お早めに更新のお手続きをお願いします。' };
+    return { bar: '', title: 'ご契約の内容', lead: 'ご利用期限は ' + jpDate(l.expiresAt) + ' までです（' + left + '）。' };
+  }
+  function openLic(account) {
+    var l = LIC, t = licText(l);
+    $('licTitle').textContent = account ? 'ご契約とパスワード' : t.title;
+    $('licBody').innerHTML = '<p class="lic__lead">' + esc(t.lead) + '</p><dl class="lic__kv">' +
+      '<dt>ご利用期限</dt><dd class="num">' + jpDate(l.expiresAt) + '</dd>' +
+      (l.fee ? '<dt>月額</dt><dd class="num">￥' + yen(l.fee) + '</dd>' : '') +
+      (l.seller ? '<dt>販売元</dt><dd>' + esc(l.seller) + '</dd>' : '') + '</dl>' +
+      (l.bank ? '<p class="lic__h">お支払い・お問い合わせ</p><p class="lic__bank">' + esc(l.bank) + '</p>' : '') +
+      (account ? '<form id="pwForm" class="lic__pw"><p class="lic__h">パスワードの変更</p><p class="lic__id">ログインID：' + esc(l.loginId) + '</p>' +
+        '<div class="f"><label for="pwNow">今のパスワード</label><input type="password" id="pwNow" name="current" autocomplete="current-password" required></div>' +
+        '<div class="f"><label for="pwNew">新しいパスワード（8文字以上）</label><input type="password" id="pwNew" name="password" autocomplete="new-password" minlength="8" required></div>' +
+        '<button type="submit" class="btn btn--line" style="width:100%;height:44px">パスワードを変更する</button></form>' : '');
+    if (!$('lic').open) $('lic').showModal();
+  }
+  // 契約の状態を読んで、帯とポップアップを出す。期限が近いときのポップアップは1日1回、期限切れ・停止中は開くたびに出す
+  function loadLic(popup) {
+    return api('GET', '/api/license').then(function (l) {
+      LIC = l;
+      var t = licText(l), bar = $('licBar');
+      bar.hidden = !t.bar; bar.textContent = t.bar; bar.className = 'lic lic--' + l.state;
+      if (!popup || l.state === 'active') return;
+      var key = 'yoyaku.licSeen.' + location.pathname, stamp = l.state + ':' + today;
+      var seen = ''; try { seen = localStorage.getItem(key) || ''; } catch (e) {}
+      if (l.state === 'soon' && seen === stamp) return;
+      try { localStorage.setItem(key, stamp); } catch (e) {}
+      openLic(false);
+    });
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-lic]'); if (!b) return;
+    var act = b.dataset.lic;
+    if (act === 'close') $('lic').close();
+    else if (act === 'msg') openMsg();
+    else if (act === 'msg-close') $('msg').close();
+    else if (act === 'account' || act === 'bar') { if (LIC) openLic(act === 'account'); }
+    else if (act === 'logout') fetch('../api/logout', { method: 'POST' }).then(showLogin, showLogin);
+  });
+  document.addEventListener('submit', function (ev) {
+    var f = ev.target;
+    if (f.id === 'loginForm') {
+      ev.preventDefault();
+      var fd = new FormData(f);
+      api('POST', '/api/login', { loginId: fd.get('loginId'), password: fd.get('password') }).then(start).catch(fail);
+    } else if (f.id === 'msgForm') {
+      ev.preventDefault();
+      var text = $('msgText').value;
+      api('POST', '/api/messages', { text: text }).then(function (j) { $('msgText').value = ''; MSG = j.messages; drawMsg(); }).catch(fail);
+    } else if (f.id === 'pwForm') {
+      ev.preventDefault();
+      var pd = new FormData(f);
+      api('POST', '/api/password', { current: pd.get('current'), password: pd.get('password') }).then(function () { $('lic').close(); toast('パスワードを変更しました'); }).catch(fail);
+    }
+  });
+
+  /* ---------- 販売元へのお問い合わせ（メッセージ） ---------- */
+  var MSG = [], msgUnread = 0;
+  var msgTime = function (s) { var d = new Date(s), p = function (n) { return (n < 10 ? '0' : '') + n; }; return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + p(d.getMinutes()); };
+  function drawMsg() {
+    var box = $('msgList');
+    box.innerHTML = MSG.length ? MSG.map(function (x) {
+      var me = x.from === 'shop';
+      return '<div class="msg ' + (me ? 'msg--me' : 'msg--them') + '"><p class="msg__text">' + esc(x.text) + '</p><p class="msg__meta">' + (me ? '' : '販売元　') + msgTime(x.at) + (me && x.read ? '　既読' : '') + '</p></div>';
+    }).join('') : '<p class="msg__empty">ご不明な点やご要望があれば、こちらからお送りください。<br>販売元からの返信もこの画面に届きます。</p>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function msgBadge(n) { msgUnread = n; $('msgBadge').hidden = !n; $('msgBadge').textContent = n; }
+  function readMsg() { return api('POST', '/api/messages/read').then(function (j) { MSG = j.messages; msgBadge(0); }); }
+  function loadMsg(quiet) {
+    return api('GET', '/api/messages').then(function (j) {
+      var more = j.unread > msgUnread;
+      MSG = j.messages;
+      if ($('msg').open) { drawMsg(); return j.unread ? readMsg() : null; }   // 開いている間に届いた返信は、その場で既読にする
+      msgBadge(j.unread);
+      if (quiet && more) toast('販売元からメッセージが届きました');
+    });
+  }
+  function openMsg() {
+    if (!$('msg').open) $('msg').showModal();
+    drawMsg();
+    loadMsg().then(function () { drawMsg(); return msgUnread ? readMsg() : null; }).catch(fail);
+  }
+
   /* ---------- 起動 ---------- */
   function start() {
     return Promise.all([api('GET', '/api/data'), api('GET', '/api/reservations')]).then(function (r) {
-      DATA = r[0]; RES = r[1]; badge(); render(); showBrand();
+      DATA = r[0]; RES = r[1]; $('tabs').hidden = false; badge(); render(); showBrand();
       loadEst().catch(function () {});
-      setInterval(function () { if (!$('dlg').open) loadRes(true).catch(function () {}); }, 30000);
+      if (!DEMO) {
+        $('btnAccount').hidden = false; $('btnLogout').hidden = false; $('btnMsg').hidden = false;
+        loadMsg().catch(function () {});
+        loadLic(true).catch(function () {});
+      }
+      clearInterval(timer);
+      timer = setInterval(function () {
+        if (!$('dlg').open) loadRes(true).catch(function () {});
+        if (!DEMO) loadMsg(true).catch(function () {});
+      }, 30000);
     });
   }
   function startDemo() {
@@ -725,8 +841,9 @@
       return start();
     });
   }
-  fetch('/api/ping').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-    .then(function (j) { return j && j.ok ? start() : startDemo(); })
+  // サーバーにつながればログインの確認へ。つながらない場所（GitHub Pages など）ではデモ表示
+  fetch('../api/session').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    .then(function (j) { return !j || typeof j.authed !== 'boolean' ? startDemo() : j.authed ? start() : showLogin(); })
     .catch(function (e) {
       $('view').innerHTML = '<p class="empty">管理画面を開けませんでした。<br><small>' + esc(e.message) + '</small></p>';
     });

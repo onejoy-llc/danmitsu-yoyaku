@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>マスター管理</title>
+<link rel="stylesheet" href="master.css">
+</head>
+<body>
+
+<header class="top">
+  <p class="top__name"><b>マスター管理</b><span id="topSeller">予約サイト販売</span></p>
+  <button type="button" class="top__link" data-act="logout" id="btnLogout" hidden>ログアウト</button>
+</header>
+
+<nav class="tabs" id="tabs" aria-label="メニュー" hidden>
+  <button type="button" data-tab="shops" aria-current="true">店舗<i id="badgeShops" hidden></i></button>
+  <button type="button" data-tab="pay">入金確認<i id="badgePay" hidden></i></button>
+  <button type="button" data-tab="msg">メッセージ<i id="badgeMsg" hidden></i></button>
+  <button type="button" data-tab="set">設定</button>
+</nav>
+
+<main class="main" id="view"><p class="empty">読み込んでいます…</p></main>
+
+<dialog class="dlg" id="dlg">
+  <form method="dialog" class="dlg__in" id="dlgForm">
+    <div class="dlg__top"><h2 id="dlgTitle"></h2><button type="button" class="dlg__x" data-act="dlg-close">閉じる</button></div>
+    <div class="dlg__body" id="dlgBody"></div>
+    <div class="dlg__foot" id="dlgFoot"></div>
+  </form>
+</dialog>
+
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
+
+<script src="master.js"></script>
+</body>
+</html>
