@@ -25,7 +25,7 @@ const SESSION_HOURS = 12;                             // ログインが続く�
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
-  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.pdf': 'application/pdf' };
 
 function writeAtomic(file, text) {
   const tmp = file + '.tmp';
@@ -928,6 +928,16 @@ function route(req, res) {
     if (!get) return send(res, 405, 'Method not allowed', 'text/plain');
     const f = rest === '' ? 'index.html' : rest;
     return safeName(f) ? sendFile(res, path.join(ROOT, 'master', f)) : send(res, 404, 'Not found', 'text/plain');
+  }
+  // 店舗向けの設定手順書（/manual/ で画面、/manual/manual.pdf で PDF）
+  if (p === '/manual') { res.writeHead(302, { Location: '/manual/' }); return res.end(); }
+  if (p.startsWith('/manual/')) {
+    if (!get) return send(res, 405, 'Method not allowed', 'text/plain');
+    const rest = p.slice(8), dir = path.join(ROOT, 'manual');
+    if (rest === '' || rest === 'index.html') return sendFile(res, path.join(dir, '店舗向け設定手順書.html'));
+    if (rest === 'manual.pdf') return sendFile(res, path.join(dir, '店舗向け設定手順書.pdf'));
+    const im = /^img\/([\w.-]+)$/.exec(rest);
+    return im && safeName(im[1]) ? sendFile(res, path.join(dir, 'img', im[1])) : send(res, 404, 'Not found', 'text/plain');
   }
   // 店舗（予約サイト・店舗管理画面）
   const sm = /^\/s\/([a-z0-9-]+)(\/.*)?$/.exec(p);

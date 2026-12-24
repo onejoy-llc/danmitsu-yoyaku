@@ -51,6 +51,8 @@ tar -xzf "$PACK" -C "$TMP"
 # プログラムは入れ替える
 for d in admin css js master img; do rm -rf "$APP/$d"; cp -R "$TMP/$d" "$APP/$d"; done
 cp "$TMP/server.js" "$TMP/estama.js" "$TMP/restore.js" "$TMP/index.html" "$APP/"
+# 店舗向けの設定手順書（入っているときだけ入れ替える）
+if [ -d "$TMP/manual" ]; then rm -rf "$APP/manual"; cp -R "$TMP/manual" "$APP/manual"; fi
 # data は、サーバーにまだ無いときだけ Mac のものを入れる（あるときは触らない）
 if [ ! -f "$APP/data/master.json" ]; then
   if [ ! -f "$TMP/data/master.json" ]; then echo "data/master.json が入っていません。まとめる.command で作り直してください。"; rm -rf "$TMP"; exit 1; fi
