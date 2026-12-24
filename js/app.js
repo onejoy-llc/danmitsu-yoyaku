@@ -425,7 +425,7 @@
 
   function send(btn) {
     var c = course();
-    var payload = { girl_id: bk.girl.id, girl: bk.girl.name, date: bk.date, time: hm(bk.time), course_id: c.id, course: c.name,
+    var payload = { girl_id: bk.girl.id, girl: bk.girl.name, date: bk.date, time: Math.floor(bk.time / 60) + ':' + pad(bk.time % 60), course_id: c.id, course: c.name,
       price: c.price, tel: bk.tel, name: bk.name.trim(), biko: bk.biko };
     var finish = function () {
       try { localStorage.setItem('danmitsu.customer', JSON.stringify({ tel: bk.tel, name: bk.name })); saved = { tel: bk.tel, name: bk.name }; } catch (e) {}

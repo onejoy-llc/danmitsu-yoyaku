@@ -53,7 +53,9 @@ const isTime = (s) => typeof s === 'string' && /^\d{1,2}:\d{2}$/.test(s);
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const str = (v, max) => String(v == null ? '' : v).slice(0, max);
 const toMin = (hm) => { const p = hm.split(':'); return +p[0] * 60 + +p[1]; };
-const hm = (m) => Math.floor(m / 60) % 24 + ':' + String(m % 60).padStart(2, '0');
+const hm = (m) => Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');   // 深夜は 25:00 のように24時を超えて書く（出勤表と同じ形）
+// 深夜をまたぐ出勤（例 18:00〜26:00）に「1:00」で届いた開始時間は、翌1時（25:00）として扱う
+const lateStart = (e, start) => (e && start < toMin(e.from) && start + 1440 < toMin(e.to) ? start + 1440 : start);
 const posInt = (v, dflt) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : dflt; };
 const cleanBreaks = (list) => (Array.isArray(list) ? list : []).filter((b) => b && isTime(b.from) && isTime(b.to) && toMin(b.to) > toMin(b.from))
   .map((b) => ({ from: b.from, to: b.to })).sort((a, b) => toMin(a.from) - toMin(b.from)).slice(0, 10);
@@ -430,7 +432,7 @@ function makeCore(slug) {
       if (!girl || !course || !isDate(b.date) || !isTime(b.time)) return send(res, 400, { error: '予約内容を確認できませんでした。もう一度お試しください。' });
       if (!/^0\d{9,10}$/.test(tel)) return send(res, 400, { error: '電話番号をハイフンなしで入力して下さい' });
       if (!name) return send(res, 400, { error: 'お名前は入力必須です' });
-      const start = toMin(b.time);
+      const start = lateStart(girlId ? shiftOf(d, girlId, b.date) : null, toMin(b.time));
       if (girlId && bookable(girl, shiftOf(d, girlId, b.date), start, course.min)) {
         return send(res, 409, { error: '申し訳ございません。選択された時間はすでに埋まっています。別の時間をお選びください。' });
       }
@@ -473,7 +475,7 @@ function makeCore(slug) {
       if (!girl || !course || !isDate(b.date) || !isTime(b.time)) return send(res, 400, { error: 'セラピスト・日付・時間・コースを選んでください' });
       if (tel && !/^0\d{9,10}$/.test(tel)) return send(res, 400, { error: '電話番号をハイフンなしで入力してください' });
       if (room && !(d.shop.rooms || []).includes(room)) return send(res, 400, { error: 'そのルームは登録されていません' });
-      const start = toMin(b.time);
+      const start = lateStart(girlId ? shiftOf(d, girlId, b.date) : null, toMin(b.time));
       if (girlId && !b.force) {
         const why = bookable(girl, shiftOf(d, girlId, b.date), start, course.min);
         if (why) return send(res, 409, { error: why, canForce: true });

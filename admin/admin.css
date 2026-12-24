@@ -260,3 +260,7 @@ select.room { height: 34px; min-width: 96px; padding: 0 10px; border: 1px solid 
   .top__r { width: 100%; justify-content: flex-end; gap: 14px; }
 }
 .login .login__sys { margin-bottom: 4px; font-size: 12px; font-weight: 700; letter-spacing: .12em; color: var(--pink-deep); }
+
+/* 出勤：深夜（翌日）まで */
+.sf__next { font-size: 12px; font-weight: 700; color: var(--pink-deep); white-space: nowrap; }
+.add__n { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); line-height: 1.6; }

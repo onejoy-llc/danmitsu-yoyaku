@@ -9,7 +9,18 @@
   var yen = function (n) { return Number(n).toLocaleString('ja-JP'); };
   var toMin = function (hm) { var p = hm.split(':'); return +p[0] * 60 + +p[1]; };
   var hm = function (m) { return Math.floor(m / 60) % 24 + ':' + pad(m % 60); };
-  var hm2 = function (s) { var p = s.split(':'); return pad(+p[0]) + ':' + p[1]; };      // input[type=time] 用
+  var hm2 = function (s) { var p = s.split(':'); return pad(+p[0] % 24) + ':' + p[1]; };      // input[type=time] 用（26:00 は 02:00 で出す）
+  var raw = function (m) { return Math.floor(m / 60) + ':' + pad(m % 60); };            // 保存用：深夜は 25:00 のように書く
+  var raw2 = function (m) { return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+  var late = function (m) { return (m >= 1440 ? '翌' : '') + hm(m); };                  // 表示用：翌1:00
+  var lateS = function (s) { return late(toMin(s)); };
+  // 出勤の開始・終了（入力欄の値）→ 分。終了が開始より前なら翌日（深夜）として扱う。だめなら理由の文字
+  var span = function (from, to) {
+    var a = toMin(from) % 1440, b = toMin(to) % 1440;
+    if (a === b) return '開始と終了が同じ時間です';
+    if (b < a) { b += 1440; if (b > 36 * 60) return '終了は 翌12:00 までで入れてください'; }
+    return [a, b];
+  };
   var iso = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   var parse = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); };
   var jp = function (s) { var d = parse(s); return (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
@@ -85,7 +96,7 @@
         if (r.status === 'confirmed' && body.status !== 'confirmed') release();
         if (r.status !== 'confirmed' && body.status === 'confirmed' && e) {
           r.blocked = [];
-          for (var m = toMin(r.time); m < toMin(r.time) + r.min; m += 10) if (e.booked.indexOf(hm(m)) < 0) { e.booked.push(hm(m)); r.blocked.push(hm(m)); }
+          for (var m = toMin(r.time); m < toMin(r.time) + r.min; m += 10) if (e.booked.indexOf(raw(m)) < 0) { e.booked.push(raw(m)); r.blocked.push(raw(m)); }
         }
         r.status = body.status;
       }
@@ -158,7 +169,7 @@
       if (r.status !== 'new') act += '<button type="button" class="btn btn--line btn--s" data-act="res-status" data-id="' + r.id + '" data-v="new">新規に戻す</button>';
       if (r.status !== 'cancelled') act += '<button type="button" class="btn btn--line btn--s" data-act="res-notice" data-id="' + r.id + '">案内文</button>';
       act += '<button type="button" class="btn btn--danger btn--s" data-act="res-del" data-id="' + r.id + '">削除</button>';
-      return '<article class="card rv is-' + r.status + '"><div class="rv__top"><p class="rv__when num">' + jp(r.date) + ' ' + esc(r.time) + '～' + hm(toMin(r.time) + r.min) +
+      return '<article class="card rv is-' + r.status + '"><div class="rv__top"><p class="rv__when num">' + jp(r.date) + ' ' + lateS(r.time) + '～' + late(toMin(r.time) + r.min) +
         '<small>' + (r.source === 'manual' ? '手動で登録 ' : '受付 ') + (c.getMonth() + 1) + '/' + c.getDate() + ' ' + c.getHours() + ':' + pad(c.getMinutes()) + '</small></p><span class="st st--' + r.status + '">' + ST[r.status] + '</span></div>' +
         '<dl><dt>セラピスト</dt><dd>' + esc(r.girl) + (r.age ? '（' + r.age + '）' : '') + '</dd>' +
         '<dt>コース</dt><dd class="num">' + esc(r.course) + '　' + r.min + '分　￥' + yen(r.price) + '</dd>' +
@@ -200,7 +211,7 @@
   // 休憩・中抜け（予約サイトではこの時間を選べない）
   function breaksHtml(e) {
     return '<div class="brk">' + (e.breaks || []).map(function (b, i) {
-      return '<span class="brk__i num">休憩 ' + esc(b.from) + '〜' + esc(b.to) + '<button type="button" data-act="break-del" data-id="' + e.id + '" data-v="' + i + '" aria-label="この休憩を消す">×</button></span>';
+      return '<span class="brk__i num">休憩 ' + lateS(b.from) + '〜' + lateS(b.to) + '<button type="button" data-act="break-del" data-id="' + e.id + '" data-v="' + i + '" aria-label="この休憩を消す">×</button></span>';
     }).join('') + '<button type="button" class="btn btn--line btn--s" data-act="break-add" data-id="' + e.id + '">＋ 休憩・中抜け</button></div>';
   }
 
@@ -221,13 +232,13 @@
         var open = (toMin(e.to) - toMin(e.from)) / 10 - e.booked.length;
         return '<article class="card sf"><img class="sf__img" src="../' + esc(g.img) + '" alt=""><div>' +
           '<p class="sf__name"><span class="tag tag--est">エステ魂</span>' + esc(g.name) + '<small>' + ageTxt(g) + '</small></p>' +
-          '<p class="sf__fixed num">' + esc(e.from) + '～' + esc(e.to) + (e.full ? '　満員御礼' : '　予約済み ' + e.booked.length * 10 + '分 / 空き ' + Math.max(0, open) * 10 + '分') +
+          '<p class="sf__fixed num">' + lateS(e.from) + '～' + lateS(e.to) + (e.full ? '　満員御礼' : '　予約済み ' + e.booked.length * 10 + '分 / 空き ' + Math.max(0, open) * 10 + '分') +
           '<small>時間や空きの変更はエステ魂の管理画面で行ってください。' + (EST && EST.auto ? EST.every + '分ごとに' : '取り込むと') + 'ここに反映されます。休憩はここで入れられます。</small></p>' +
           breaksHtml(e) + '</div></article>';
       }
       return '<article class="card sf"><img class="sf__img" src="../' + esc(g.img) + '" alt=""><div>' +
         '<p class="sf__name">' + esc(g.name) + '<small>' + ageTxt(g) + '</small></p>' +
-        '<div class="sf__time"><input type="time" step="600" value="' + hm2(e.from) + '" data-chg="from" data-id="' + e.id + '" aria-label="開始">～<input type="time" step="600" value="' + hm2(e.to) + '" data-chg="to" data-id="' + e.id + '" aria-label="終了"></div>' +
+        '<div class="sf__time"><input type="time" step="600" value="' + hm2(e.from) + '" data-chg="from" data-id="' + e.id + '" aria-label="開始">～<input type="time" step="600" value="' + hm2(e.to) + '" data-chg="to" data-id="' + e.id + '" aria-label="終了">' + (toMin(e.to) >= 1440 ? '<span class="sf__next">翌日</span>' : '') + '</div>' +
         '<div class="sf__row"><label class="sw"><input type="checkbox" data-chg="full" data-id="' + e.id + '"' + (e.full ? ' checked' : '') + '><i></i>満員御礼</label>' +
         '<button type="button" class="btn btn--line btn--s" data-act="slots" data-id="' + e.id + '">予約済みの枠 ' + e.booked.length + '</button>' +
         '<button type="button" class="btn btn--danger btn--s" data-act="shift-del" data-id="' + e.id + '">外す</button></div>' + breaksHtml(e) + '</div></article>';
@@ -237,7 +248,7 @@
     var rest = DATA.girls.filter(function (g) { return !on[g.id] && !g.estama; });
     if (rest.length) {
       h += '<div class="add"><h2>出勤を追加</h2><select id="addGirl" aria-label="セラピスト">' + rest.map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + (g.age ? '（' + g.age + '）' : '') + '</option>'; }).join('') + '</select>' +
-        '<div class="add__t"><input type="time" step="600" id="addFrom" value="12:00" aria-label="開始">～<input type="time" step="600" id="addTo" value="18:00" aria-label="終了"></div>' +
+        '<div class="add__t"><input type="time" step="600" id="addFrom" value="12:00" aria-label="開始">～<input type="time" step="600" id="addTo" value="18:00" aria-label="終了"></div><p class="add__n">深夜まで出勤のときは、終了にそのまま 2:00 などを入れてください（翌日の時間になります）。</p>' +
         '<button type="button" class="btn" data-act="shift-add">追加する</button></div>';
     }
     return h;
@@ -340,7 +351,7 @@
       '<h2>ログイン情報</h2>' +
       '<div class="f"><label for="f_estMail">メールアドレス</label><input id="f_estMail" name="mail" type="email" autocomplete="off" value="' + esc(EST.mail) + '"></div>' +
       '<div class="f"><label for="f_estPw">パスワード</label><input id="f_estPw" name="password" type="password" autocomplete="new-password" placeholder="' + (EST.hasPassword ? '保存済み（変えるときだけ入力）' : '') + '">' +
-      '<small>このパソコンの中（data フォルダ）にだけ保存され、外には送られません。</small></div>' +
+      '<small>出勤表の取り込みにだけ使います。ほかの用途には使いません。</small></div>' +
       '<div class="f"><span><label class="sw"><input type="checkbox" name="auto"' + (EST.auto ? ' checked' : '') + '><i></i>' + EST.every + '分ごとに自動で取り込む</label></span></div>' +
       '<div class="est-act"><button type="submit" class="btn"' + (EST.running ? ' disabled' : '') + '>保存して今すぐ取り込む</button>' +
       (EST.hasPassword ? '<button type="button" class="btn btn--line" data-act="est-sync"' + (EST.running ? ' disabled' : '') + '>今すぐ取り込む</button>' +
@@ -348,7 +359,7 @@
       '<p class="note">・エステ魂のセラピストは、名前が同じ人と自動でつなぎます。いない人は新しく追加します。<br>' +
       '・つながったセラピストの出勤は、エステ魂の内容で上書きされます（時間・○×・満員）。エステ魂で ×・TEL の時間は、予約サイトで選べなくなります。<br>' +
       '・このサイトで「確定」にした予約の時間は、取り込んだ後も × のままです。<br>' +
-      '・取り込みはこの管理画面のサーバー（node server.js）が動いている間だけ行われます。</p>';
+      '・取り込みは自動で行われます。管理画面を閉じていても動きます。</p>';
   }
   function loadEst() {
     if (DEMO) return Promise.resolve();
@@ -473,7 +484,7 @@
     var set = {}; e.booked.forEach(function (t) { set[t] = 1; });
     var h = '<p class="lead" style="margin:0 0 12px">押した時間は予約サイトで選べなくなります（取り消し線の表示）。もう一度押すと元に戻ります。</p><div class="slots" id="slotGrid">';
     for (var m = Math.ceil(toMin(e.from) / 10) * 10; m < toMin(e.to); m += 10) {
-      h += '<button type="button" class="num" data-t="' + hm(m) + '" aria-pressed="' + !!set[hm(m)] + '">' + hm(m) + '</button>';
+      h += '<button type="button" class="num" data-t="' + raw(m) + '" aria-pressed="' + !!set[raw(m)] + '">' + late(m) + '</button>';
     }
     openDlg(g.name + '　' + jp(ui.date), h + '</div>', {
       save: function () {
@@ -526,7 +537,7 @@
   function addBreak(id) {
     var e = DATA.days[ui.date].filter(function (x) { return x.id === id; })[0], g = girl(id);
     openDlg(g.name + '　' + jp(ui.date) + ' の休憩',
-      '<p class="lead" style="margin:0 0 12px">食事休憩や中抜けの時間を入れます。この時間は予約サイトで選べなくなります。出勤 ' + esc(e.from) + '〜' + esc(e.to) + '</p>' +
+      '<p class="lead" style="margin:0 0 12px">食事休憩や中抜けの時間を入れます。この時間は予約サイトで選べなくなります。出勤 ' + lateS(e.from) + '〜' + lateS(e.to) + '</p>' +
       '<div class="two"><div class="f"><label for="b_from">開始</label><input id="b_from" name="from" type="time" step="300" value="' + hm2(e.from) + '"></div>' +
       '<div class="f"><label for="b_to">終了</label><input id="b_to" name="to" type="time" step="300" value=""></div></div>', {
         saveLabel: '休憩を入れる',
@@ -537,7 +548,7 @@
           if (a < s0 % 1440 && s0 >= 1440) a += 1440;          // 出勤が深夜をまたぐとき
           else if (a < s0) a += 1440;
           if (b <= a) b += 1440;
-          if (a < s0 || b > toMin(e.to)) throw new Error('出勤時間（' + e.from + '〜' + e.to + '）の中で入れてください');
+          if (a < s0 || b > toMin(e.to)) throw new Error('出勤時間（' + lateS(e.from) + '〜' + lateS(e.to) + '）の中で入れてください');
           var p2 = function (m) { return Math.floor(m / 60) + ':' + pad(m % 60); };
           (e.breaks = e.breaks || []).push({ from: p2(a), to: p2(b) });
           e.breaks.sort(function (x, y) { return toMin(x.from) - toMin(y.from); });
@@ -548,8 +559,8 @@
 
   // 予約案内：定型文に予約内容を入れて表示。送る前に人が確認して、コピーかSMSで送る（自動では送らない）
   function noticeText(r, who) {
-    var s = DATA.shop, end = hm(toMin(r.time) + r.min);
-    var v = { 'お名前': r.name, '店名': fullName(s), '日付': jp(r.date), '時間': r.time, '終了': end, 'セラピスト': r.girl,
+    var s = DATA.shop, end = late(toMin(r.time) + r.min);
+    var v = { 'お名前': r.name, '店名': fullName(s), '日付': jp(r.date), '時間': lateS(r.time), '終了': end, 'セラピスト': r.girl,
       'コース': r.course, '料金': yen(r.price), 'ルーム': r.room || '未定', '電話': s.tel, 'お客様電話': r.tel || '', '備考': r.biko || 'なし' };
     var tpl = who === 'cast' ? (s.noticeCast || DEFAULT_NOTICE_CAST) : (s.notice || DEFAULT_NOTICE);
     return tpl.replace(/\{([^{}]+)\}/g, function (m, k) { return v.hasOwnProperty(k) ? v[k] : m; });
@@ -626,9 +637,11 @@
     }
     else if (act === 'shift-add') {
       var from = $('addFrom').value, to = $('addTo').value;
-      if (!from || !to || toMin(to) <= toMin(from)) return toast('終了は開始より後の時間にしてください', true);
-      (DATA.days[ui.date] = DATA.days[ui.date] || []).push({ id: Number($('addGirl').value), from: hm(toMin(from)).replace(/^(\d):/, '0$1:'), to: hm(toMin(to)).replace(/^(\d):/, '0$1:'), full: false, booked: [] });
-      save('出勤を追加しました');
+      if (!from || !to) return toast('開始と終了の時間を入れてください', true);
+      var sp = span(from, to);
+      if (typeof sp === 'string') return toast(sp, true);
+      (DATA.days[ui.date] = DATA.days[ui.date] || []).push({ id: Number($('addGirl').value), from: raw2(sp[0]), to: raw2(sp[1]), full: false, booked: [] });
+      save(sp[1] >= 1440 ? '出勤を追加しました（' + late(sp[0]) + '～' + late(sp[1]) + '）' : '出勤を追加しました');
     }
     else if (act === 'res-status') {
       api('PATCH', '/api/reservations/' + b.dataset.id, { status: v }).then(function (r) {
@@ -663,11 +676,12 @@
     var e = DATA.days[ui.date].filter(function (x) { return x.id === Number(t.dataset.id); })[0];
     if (t.dataset.chg === 'full') { e.full = t.checked; save(t.checked ? '満員御礼にしました' : '受付中に戻しました'); return; }
     if (!t.value) return render();
-    var val = t.value, from = t.dataset.chg === 'from' ? val : e.from, to = t.dataset.chg === 'to' ? val : e.to;
-    if (toMin(to) <= toMin(from)) { toast('終了は開始より後の時間にしてください', true); return render(); }
-    e[t.dataset.chg] = val;
-    e.booked = e.booked.filter(function (b) { return toMin(b) >= toMin(from) && toMin(b) < toMin(to); });
-    save('出勤時間を変更しました');
+    var val = t.value, sp = span(t.dataset.chg === 'from' ? val : e.from, t.dataset.chg === 'to' ? val : e.to);
+    if (typeof sp === 'string') { toast(sp, true); return render(); }
+    e.from = raw2(sp[0]); e.to = raw2(sp[1]);
+    e.booked = e.booked.filter(function (b) { return toMin(b) >= sp[0] && toMin(b) < sp[1]; });
+    if (e.breaks) e.breaks = e.breaks.filter(function (b) { return toMin(b.from) >= sp[0] && toMin(b.to) <= sp[1]; });
+    save(sp[1] >= 1440 ? '出勤時間を変更しました（' + late(sp[0]) + '～' + late(sp[1]) + '）' : '出勤時間を変更しました');
   });
 
   document.addEventListener('submit', function (ev) {
